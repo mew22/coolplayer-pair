@@ -9,7 +9,10 @@ shown on the TV.
 Two pages:
 
 - `index.html`: type the IPTV server, username and password (*Add playlist* on the TV).
-- `account.html`: sign in with Google for the optional cloud account (*Settings → Account* on the TV).
+- `account.html`: sign in with Google for multi-TV sync (*Settings* on the TV). Without an active plan it
+  offers the 2 €/month subscription through Stripe Checkout (Cloud Function `createCheckoutSession`), waits
+  for the webhook to activate it, then sends the session to the TV. `?manage=1` opens the Stripe customer
+  portal (`createPortalSession`).
   It uses the Firebase JS SDK with the project in `firebase-config.js` (null = not set up). The TV receives
   the Firebase refresh token, encrypted; the phone signs out right after.
 

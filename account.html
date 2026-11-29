@@ -24,6 +24,16 @@
   .msg.err { background:rgba(255,107,107,.12); color:var(--err); }
   .msg.info { background:rgba(79,140,255,.12); color:var(--accent); }
   .note { color:var(--muted); font-size:.8rem; margin-top:18px; }
+  .plan { display:none; margin-top:16px; padding:16px; border-radius:12px; border:1px solid #2c313c; }
+  .plan.show { display:block; }
+  .plan h2 { font-size:1.1rem; margin:0 0 4px; }
+  .plan .price { font-size:1.6rem; font-weight:700; margin:6px 0 10px; }
+  .plan .price small { font-size:.9rem; font-weight:400; color:var(--muted); }
+  .plan ul { margin:0 0 14px; padding-left:18px; color:var(--muted); }
+  button.pay, button.manage { width:100%; padding:14px; font-size:1rem; font-weight:600; border:0; border-radius:10px; cursor:pointer; }
+  button.pay { background:var(--accent); color:#fff; }
+  button.manage { display:none; margin-top:12px; background:transparent; color:var(--fg); border:1px solid #2c313c; }
+  button.manage.show { display:block; }
   .note a { color:var(--muted); }
 </style>
 </head>
@@ -36,7 +46,17 @@
       <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.9 6.1C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.6c0-1.6-.1-3.1-.4-4.6H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.5 0 20.1 0 24s1 7.5 2.6 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.8-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>
       <span data-i18n="google">Continue with Google</span>
     </button>
+    <div class="plan" id="plan">
+      <h2 data-i18n="planTitle">Multi-TV sync</h2>
+      <div class="price">2 € <small data-i18n="perMonth">/ month</small></div>
+      <ul>
+        <li data-i18n="b1">Playlists, history, resume positions, favourites and settings on every TV</li>
+        <li data-i18n="b2">Cancel any time</li>
+      </ul>
+      <button class="pay" id="pay" type="button" data-i18n="subscribe">Subscribe</button>
+    </div>
     <div class="msg" id="msg" role="status" aria-live="polite"></div>
+    <button class="manage" id="manage" type="button" data-i18n="manage">Manage subscription</button>
   </div>
   <p class="note"><span data-i18n="privacy">Your TV receives your sign-in encrypted with a key that only it knows (it is in the QR code). The relay only sees unreadable data. You can sign out from the TV settings at any time.</span>
     <a href="https://github.com/mew22/coolplayer-pair" data-i18n="source">Source code</a></p>
@@ -47,33 +67,109 @@
   import { channelFromHash, t, applyI18n, show } from './channel.js';
 
   const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
+  const REGION = 'europe-west1'; // functions/index.js
   applyI18n();
-  const goBtn = document.getElementById('go');
+  const $ = id => document.getElementById(id);
+  const goBtn = $('go'), planEl = $('plan'), payBtn = $('pay'), manageBtn = $('manage');
+
+  const query = new URLSearchParams(location.search);   // read before channelFromHash cleans the URL
+  const checkout = query.get('checkout'), wantsManage = query.get('manage') === '1';
+  const pageUrl = location.origin + location.pathname;
 
   const ch = channelFromHash('account');
   if (!ch.ok) { show('err', t(ch.error)); throw new Error(ch.error); }
   const cfg = window.COOLPLAYER_FIREBASE;
   if (!cfg || !cfg.apiKey) { show('err', t('notConfigured')); throw new Error('not configured'); }
 
-  const [{ initializeApp }, A] = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js')]);
+  const [{ initializeApp }, A, Fn] = await Promise.all([
+    import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-functions.js')]);
   const app = initializeApp(cfg);
   const auth = A.getAuth(app);
+  const fns = Fn.getFunctions(app, REGION);
   if (cfg.emulator && cfg.emulator.auth) A.connectAuthEmulator(auth, cfg.emulator.auth, { disableWarnings: true });
+  if (cfg.emulator && cfg.emulator.functions) Fn.connectFunctionsEmulator(fns, cfg.emulator.functions.host, cfg.emulator.functions.port);
+  const call = name => Fn.httpsCallable(fns, name);
 
-  async function sendToTv(user) {
+  /* entitlements/{uid}, written by the Stripe webhook; readable by its owner (firestore.rules). */
+  async function entitlement(user) {
+    const base = (cfg.emulator && cfg.emulator.firestore) || 'https://firestore.googleapis.com';
+    const r = await fetch(base + '/v1/projects/' + cfg.projectId + '/databases/(default)/documents/entitlements/' + user.uid,
+      { headers: { Authorization: 'Bearer ' + await user.getIdToken() }, cache: 'no-store' });
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error('entitlement ' + r.status);
+    const f = (await r.json()).fields || {};
+    return { active: !!(f.active && f.active.booleanValue), cancelAtPeriodEnd: !!(f.cancelAtPeriodEnd && f.cancelAtPeriodEnd.booleanValue),
+      currentPeriodEnd: f.currentPeriodEnd ? parseInt(f.currentPeriodEnd.integerValue, 10) : 0 };
+  }
+
+  async function sendToTv(user, subscribed) {
     show('info', t('sending'));
     const ack = await ch.send({ type: 'account', refreshToken: user.refreshToken, uid: user.uid, email: user.email || '' });
-    await A.signOut(auth).catch(() => {}); // the TV keeps its own session; nothing stays on this phone
-    if (ack && ack.ok) { show('ok', t('done').replace('{email}', user.email || '')); goBtn.style.display = 'none'; }
-    else if (ack) { show('err', t('rejected')); goBtn.disabled = false; }
-    else { show('err', t('noAck')); goBtn.disabled = false; }
+    if (ack && ack.ok) {
+      show('ok', t(subscribed ? 'done' : 'doneNoSub').replace('{email}', user.email || ''));
+      goBtn.style.display = 'none'; planEl.classList.remove('show');
+    } else if (ack) show('err', t('rejected'));
+    else show('err', t('noAck'));
+    return !!(ack && ack.ok);
   }
+
+  function showManage(user) {
+    manageBtn.classList.add('show');
+    manageBtn.onclick = async () => {
+      manageBtn.disabled = true;
+      try { location.href = (await call('createPortalSession')({ returnUrl: pageUrl })).data.url; }
+      catch (e) { show('err', t('payErr') + ' (' + (e.code || e.message) + ')'); manageBtn.disabled = false; }
+    };
+  }
+
+  /* After Google sign-in (or coming back from Stripe): subscribed → send to the TV; else offer the plan. */
+  async function afterSignIn(user, waitForPayment) {
+    goBtn.style.display = 'none';
+    let ent = null;
+    try {
+      ent = await entitlement(user);
+      if (waitForPayment && !(ent && ent.active)) {
+        show('info', t('confirming'));
+        for (let i = 0; i < 30 && !(ent && ent.active); i++) { await new Promise(r => setTimeout(r, 2000)); ent = await entitlement(user); }
+      }
+    } catch (e) { show('err', t('netErr')); return; }
+    if (ent && ent.active) {
+      const sent = await sendToTv(user, true);
+      if (wantsManage) { showManage(user); if (sent) show('ok', t('manageHint')); return; } // the portal needs the session
+      if (sent) await A.signOut(auth).catch(() => {}); // the TV keeps its own session; nothing stays on this phone
+      return;
+    }
+    if (waitForPayment) show('err', t('notYet'));
+    else if (checkout === 'cancel') show('info', t('cancelled'));
+    else msgClear();
+    planEl.classList.add('show');
+    payBtn.disabled = false;
+    payBtn.onclick = async () => {
+      payBtn.disabled = true;
+      show('info', t('toStripe'));
+      try {
+        const r = await call('createCheckoutSession')({ returnUrl: pageUrl });
+        ch.saveForRedirect();               // keep the TV channel across the Stripe redirect
+        location.href = r.data.url;
+      } catch (e) {
+        if (e.code === 'functions/already-exists') return afterSignIn(user, true);
+        show('err', t('payErr') + ' (' + (e.code || e.message) + ')'); payBtn.disabled = false;
+      }
+    };
+  }
+  function msgClear() { const m = $('msg'); m.className = 'msg'; m.textContent = ''; }
 
   // Coming back from a redirect sign-in.
   try {
     const r = await A.getRedirectResult(auth);
-    if (r && r.user) { await sendToTv(r.user); }
+    if (r && r.user) { await afterSignIn(r.user, false); }
   } catch (e) { show('err', t('signInFailed') + ' (' + (e.code || e.message) + ')'); }
+
+  // Coming back from Stripe Checkout: still signed in on this phone.
+  if (checkout) {
+    await auth.authStateReady();
+    if (auth.currentUser) { await afterSignIn(auth.currentUser, checkout === 'success'); }
+  }
 
   goBtn.disabled = false;
   goBtn.addEventListener('click', async () => {
@@ -82,7 +178,7 @@
     provider.setCustomParameters({ prompt: 'select_account' });
     try {
       const r = await A.signInWithPopup(auth, provider);
-      await sendToTv(r.user);
+      await afterSignIn(r.user, false);
     } catch (e) {
       if (e && /popup-blocked|operation-not-supported|web-storage-unsupported/.test(e.code || '')) {
         ch.saveForRedirect();

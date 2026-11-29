@@ -16,7 +16,17 @@ const FR = {
   rejected: 'La TV n’a pas pu se connecter à votre compte. Réessayez.',
   noAck: 'Envoyé, mais la TV n’a pas confirmé. Vérifiez que le QR code est toujours affiché, puis réessayez.',
   netErr: 'Impossible de joindre le relais. Vérifiez la connexion du téléphone et réessayez.',
-  signInFailed: 'La connexion Google a échoué.'
+  signInFailed: 'La connexion Google a échoué.',
+  planTitle: 'Synchro multi-TV', perMonth: '/ mois',
+  b1: 'Playlists, historique, reprise de lecture, favoris et réglages sur toutes vos TV',
+  b2: 'Résiliable à tout moment', subscribe: 'S’abonner', manage: 'Gérer mon abonnement',
+  doneNoSub: 'Votre TV est connectée à {email}, mais la synchro demande un abonnement.',
+  confirming: 'Paiement reçu, activation en cours…',
+  notYet: 'Le paiement n’est pas encore confirmé. Patientez un instant puis réessayez, ou utilisez « Check again » sur la TV.',
+  cancelled: 'Paiement annulé. Vous pouvez vous abonner quand vous voulez.',
+  toStripe: 'Ouverture du paiement sécurisé…',
+  payErr: 'Le service de paiement n’a pas répondu. Réessayez.',
+  manageHint: 'Votre abonnement est actif. Touchez « Gérer mon abonnement » pour le résilier, changer de carte ou obtenir vos factures.'
 };
 const EN = {
   badLink: 'This link is incomplete. Scan the QR code on your TV again.',
@@ -27,7 +37,14 @@ const EN = {
   rejected: 'The TV could not sign in to your account. Please try again.',
   noAck: 'Sent, but the TV did not confirm. Make sure the QR code is still on screen, then try again.',
   netErr: 'Could not reach the relay. Check your phone’s connection and try again.',
-  signInFailed: 'Google sign-in failed.'
+  signInFailed: 'Google sign-in failed.',
+  doneNoSub: 'Your TV is signed in to {email}, but sync needs a subscription.',
+  confirming: 'Payment received, activating…',
+  notYet: 'The payment is not confirmed yet. Wait a moment and try again, or use “Check again” on the TV.',
+  cancelled: 'Payment cancelled. You can subscribe whenever you like.',
+  toStripe: 'Opening secure payment…',
+  payErr: 'The payment service did not answer. Please try again.',
+  manageHint: 'Your subscription is active. Tap “Manage subscription” to cancel, change your card or get invoices.'
 };
 const isFr = /^fr\b/i.test(navigator.language || '');
 export function t(k) { return (isFr && FR[k]) || EN[k] || k; }
