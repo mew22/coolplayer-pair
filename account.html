@@ -48,12 +48,13 @@
     </button>
     <div class="plan" id="plan">
       <h2 data-i18n="planTitle">Multi-TV sync</h2>
-      <div class="price">2 € <small data-i18n="perMonth">/ month</small></div>
+      <div class="price">10 € <small data-i18n="perYear">/ year</small></div>
       <ul>
         <li data-i18n="b1">Playlists, history, resume positions, favourites and settings on every TV</li>
+        <li id="trialLine" data-i18n="bTrial">7 days free, charged only after the trial</li>
         <li data-i18n="b2">Cancel any time</li>
       </ul>
-      <button class="pay" id="pay" type="button" data-i18n="subscribe">Subscribe</button>
+      <button class="pay" id="pay" type="button" data-i18n="startTrial">Start 7-day free trial</button>
     </div>
     <div class="msg" id="msg" role="status" aria-live="polite"></div>
     <button class="manage" id="manage" type="button" data-i18n="manage">Manage subscription</button>
@@ -139,6 +140,8 @@
       if (sent) await A.signOut(auth).catch(() => {}); // the TV keeps its own session; nothing stays on this phone
       return;
     }
+    // 7-day trial only for accounts that never had a subscription (same rule as the server).
+    if (ent) { $('trialLine').style.display = 'none'; payBtn.textContent = t('subscribeYear'); }
     if (waitForPayment) show('err', t('notYet'));
     else if (checkout === 'cancel') show('info', t('cancelled'));
     else msgClear();
