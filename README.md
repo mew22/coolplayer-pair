@@ -26,7 +26,7 @@ All messages are `base64url(iv[12] || AES-GCM ciphertext+tag)`, with `additional
 | Type | Sent by | Plaintext JSON |
 |---|---|---|
 | `creds` | phone | `{"v":1,"type":"creds","server":"http://host:port","username":"…","password":"…","ts":<ms>}` |
-| `ack` | TV | `{"v":1,"type":"ack","ok":true,"ts":<ms>}` |
+| `ack` | TV | `{"v":1,"type":"ack","ok":<true or false>,"ts":<ms>}` (`false`: the TV could not log in, it keeps listening) |
 
 ## Hosting
 

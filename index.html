@@ -79,7 +79,8 @@
     sending: 'Envoi en cours…', waiting: 'Envoyé. En attente de la TV…',
     done: 'C’est fait ! Votre TV est connectée. Vous pouvez fermer cette page.',
     noAck: 'Envoyé, mais la TV n’a pas confirmé. Vérifiez que l’écran de connexion est toujours affiché, puis réessayez.',
-    netErr: 'Impossible de joindre le relais. Vérifiez la connexion du téléphone et réessayez.'
+    netErr: 'Impossible de joindre le relais. Vérifiez la connexion du téléphone et réessayez.',
+    rejected: 'La TV n’a pas pu se connecter avec ces informations. Vérifiez-les et renvoyez.'
   };
   var EN = {
     show: 'Show', hide: 'Hide',
@@ -90,7 +91,8 @@
     sending: 'Sending…', waiting: 'Sent. Waiting for the TV…',
     done: 'Done! Your TV is connected. You can close this page.',
     noAck: 'Sent, but the TV did not confirm. Make sure the login screen is still open on the TV, then try again.',
-    netErr: 'Could not reach the relay. Check your phone’s connection and try again.'
+    netErr: 'Could not reach the relay. Check your phone’s connection and try again.',
+    rejected: 'The TV could not log in with these details. Check them and send again.'
   };
   var isFr = /^fr\b/i.test(navigator.language || '');
   function t(k) { return (isFr && FR[k]) || EN[k] || k; }
@@ -171,22 +173,22 @@
   function waitForAck(sinceId) {
     var deadline = Date.now() + ACK_TIMEOUT_MS;
     function poll() {
-      if (Date.now() > deadline) return Promise.resolve(false);
+      if (Date.now() > deadline) return Promise.resolve(null);
       return fetch(RELAY + topic + '/json?poll=1&since=' + encodeURIComponent(sinceId), { cache: 'no-store' })
         .then(function (r) { return r.ok ? r.text() : ''; })
         .then(function (text) {
-          var lines = text.split('\n').filter(Boolean), chain = Promise.resolve(false);
+          var lines = text.split('\n').filter(Boolean), chain = Promise.resolve(null);
           lines.forEach(function (line) {
             chain = chain.then(function (found) {
-              if (found) return true;
-              var ev; try { ev = JSON.parse(line); } catch (e) { return false; }
-              if (ev.event !== 'message' || !ev.message) return false;
-              return decrypt(ev.message).then(function (m) { return m && m.type === 'ack'; }, function () { return false; });
+              if (found) return found;
+              var ev; try { ev = JSON.parse(line); } catch (e) { return null; }
+              if (ev.event !== 'message' || !ev.message) return null;
+              return decrypt(ev.message).then(function (m) { return m && m.type === 'ack' ? m : null; }, function () { return null; });
             });
           });
           return chain;
-        }, function () { return false; })
-        .then(function (found) { return found ? true : sleep(2000).then(poll); });
+        }, function () { return null; })
+        .then(function (found) { return found ? found : sleep(2000).then(poll); });
     }
     return poll();
   }
@@ -209,8 +211,9 @@
         show('info', t('waiting'));
         return waitForAck(res.id);
       })
-      .then(function (acked) {
-        if (acked) { show('ok', t('done')); $('f').style.display = 'none'; }
+      .then(function (ack) {
+        if (ack && ack.ok) { show('ok', t('done')); $('f').style.display = 'none'; }
+        else if (ack) { show('err', t('rejected')); sendBtn.disabled = false; }
         else { show('err', t('noAck')); sendBtn.disabled = false; }
       })
       .catch(function () { show('err', t('netErr')); sendBtn.disabled = false; });
