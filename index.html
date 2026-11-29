@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>CoolPlayer – Connect your TV</title>
+<style>
+  :root { --bg:#0f1115; --card:#191c23; --fg:#e8eaf0; --muted:#9aa1b2; --accent:#4f8cff; --ok:#3ecf8e; --err:#ff6b6b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--fg);
+         min-height:100vh; display:flex; align-items:flex-start; justify-content:center; padding:24px 16px; }
+  main { width:100%; max-width:420px; }
+  h1 { font-size:1.4rem; margin:0 0 4px; }
+  p.sub { color:var(--muted); margin:0 0 20px; }
+  .card { background:var(--card); border-radius:14px; padding:20px; }
+  label { display:block; font-size:.9rem; color:var(--muted); margin:14px 0 6px; }
+  label:first-child { margin-top:0; }
+  input { width:100%; padding:12px; font-size:1rem; border-radius:10px; border:1px solid #2c313c; background:#0f1115; color:var(--fg); }
+  input:focus { outline:2px solid var(--accent); border-color:transparent; }
+  .pw { position:relative; }
+  .pw button { position:absolute; right:6px; top:6px; bottom:6px; border:0; background:transparent; color:var(--muted); font-size:.85rem; cursor:pointer; }
+  button.main { width:100%; margin-top:20px; padding:14px; font-size:1rem; font-weight:600; border:0; border-radius:10px; background:var(--accent); color:#fff; cursor:pointer; }
+  button.main:disabled { opacity:.5; cursor:default; }
+  .msg { margin-top:16px; padding:12px; border-radius:10px; display:none; }
+  .msg.show { display:block; }
+  .msg.ok { background:rgba(62,207,142,.12); color:var(--ok); }
+  .msg.err { background:rgba(255,107,107,.12); color:var(--err); }
+  .msg.info { background:rgba(79,140,255,.12); color:var(--accent); }
+  .note { color:var(--muted); font-size:.8rem; margin-top:18px; }
+  .note a { color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1 data-i18n="title">Connect your TV</h1>
+  <p class="sub" data-i18n="subtitle">Enter your IPTV account. It is sent encrypted straight to your TV.</p>
+
+  <div class="card" id="formCard">
+    <form id="f" autocomplete="on" novalidate>
+      <label for="server" data-i18n="server">Server address</label>
+      <input id="server" name="server" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false"
+             placeholder="http://example.com:8080" required>
+      <label for="username" data-i18n="username">Username</label>
+      <input id="username" name="username" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" required>
+      <label for="password" data-i18n="password">Password</label>
+      <div class="pw">
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <button type="button" id="togglePw" data-i18n="show">Show</button>
+      </div>
+      <button class="main" id="send" type="submit" data-i18n="send">Send to TV</button>
+    </form>
+    <div class="msg" id="msg" role="status" aria-live="polite"></div>
+  </div>
+
+  <p class="note"><span data-i18n="privacy">Your details are encrypted on this phone with a key that only your TV knows (it is in the QR code and never leaves your devices). The relay only sees unreadable data.</span>
+    <a href="https://github.com/mew22/coolplayer-pair" data-i18n="source">Source code</a></p>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  var RELAY = 'https://ntfy.sh/';
+  var ACK_TIMEOUT_MS = 60000;
+
+  // ---- i18n (en / fr) ----
+  var FR = {
+    title: 'Connecter votre TV',
+    subtitle: 'Saisissez votre compte IPTV. Il est envoyé chiffré directement à votre TV.',
+    server: 'Adresse du serveur', username: 'Identifiant', password: 'Mot de passe',
+    show: 'Afficher', hide: 'Masquer', send: 'Envoyer à la TV',
+    privacy: 'Vos informations sont chiffrées sur ce téléphone avec une clé que seule votre TV connaît (elle est dans le QR code et ne quitte jamais vos appareils). Le relais ne voit que des données illisibles.',
+    source: 'Code source',
+    badLink: 'Ce lien est incomplet. Scannez à nouveau le QR code affiché sur la TV.',
+    noCrypto: 'Ce navigateur ne permet pas le chiffrement. Essayez avec Chrome ou Safari à jour.',
+    badServer: 'Adresse du serveur invalide. Exemple : http://exemple.com:8080',
+    missing: 'Remplissez tous les champs.',
+    sending: 'Envoi en cours…', waiting: 'Envoyé. En attente de la TV…',
+    done: 'C’est fait ! Votre TV est connectée. Vous pouvez fermer cette page.',
+    noAck: 'Envoyé, mais la TV n’a pas confirmé. Vérifiez que l’écran de connexion est toujours affiché, puis réessayez.',
+    netErr: 'Impossible de joindre le relais. Vérifiez la connexion du téléphone et réessayez.'
+  };
+  var EN = {
+    show: 'Show', hide: 'Hide',
+    badLink: 'This link is incomplete. Scan the QR code on your TV again.',
+    noCrypto: 'This browser cannot encrypt. Try an up-to-date Chrome or Safari.',
+    badServer: 'Invalid server address. Example: http://example.com:8080',
+    missing: 'Please fill in every field.',
+    sending: 'Sending…', waiting: 'Sent. Waiting for the TV…',
+    done: 'Done! Your TV is connected. You can close this page.',
+    noAck: 'Sent, but the TV did not confirm. Make sure the login screen is still open on the TV, then try again.',
+    netErr: 'Could not reach the relay. Check your phone’s connection and try again.'
+  };
+  var isFr = /^fr\b/i.test(navigator.language || '');
+  function t(k) { return (isFr && FR[k]) || EN[k] || k; }
+  if (isFr) {
+    document.documentElement.lang = 'fr';
+    Array.prototype.forEach.call(document.querySelectorAll('[data-i18n]'), function (el) {
+      var k = el.getAttribute('data-i18n'); if (FR[k]) el.textContent = FR[k];
+    });
+  }
+
+  var $ = function (id) { return document.getElementById(id); };
+  var msgEl = $('msg'), sendBtn = $('send');
+  function show(kind, text) { msgEl.className = 'msg show ' + kind; msgEl.textContent = text; }
+
+  $('togglePw').addEventListener('click', function () {
+    var p = $('password'), hidden = p.type === 'password';
+    p.type = hidden ? 'text' : 'password';
+    this.textContent = t(hidden ? 'hide' : 'show');
+  });
+
+  // ---- base64url ----
+  function b64uDecode(s) {
+    s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '=';
+    var bin = atob(s), out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function b64uEncode(bytes) {
+    var bin = ''; for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  // ---- read pairing parameters from the URL fragment (never sent to any server) ----
+  var params = {};
+  location.hash.replace(/^#/, '').split('&').forEach(function (kv) {
+    var i = kv.indexOf('='); if (i > 0) params[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1));
+  });
+  // Remove the key from the address bar / history once read.
+  try { history.replaceState(null, '', location.pathname); } catch (e) {}
+
+  var topic = params.t, keyBytes = null;
+  try { keyBytes = params.k ? b64uDecode(params.k) : null; } catch (e) {}
+  var linkOk = params.v === '1' && /^[A-Za-z0-9_-]{16,64}$/.test(topic || '') && keyBytes && keyBytes.length === 32;
+  var cryptoOk = !!(window.crypto && crypto.subtle && window.TextEncoder);
+
+  if (!linkOk) { show('err', t('badLink')); sendBtn.disabled = true; return; }
+  if (!cryptoOk) { show('err', t('noCrypto')); sendBtn.disabled = true; return; }
+
+  var keyPromise = crypto.subtle.importKey('raw', keyBytes, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+
+  function encrypt(obj) {
+    var iv = crypto.getRandomValues(new Uint8Array(12));
+    var aad = new TextEncoder().encode(topic);
+    return keyPromise.then(function (key) {
+      return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv, additionalData: aad }, key, new TextEncoder().encode(JSON.stringify(obj)));
+    }).then(function (ct) {
+      var out = new Uint8Array(12 + ct.byteLength); out.set(iv, 0); out.set(new Uint8Array(ct), 12);
+      return b64uEncode(out);
+    });
+  }
+  function decrypt(payload) {
+    var buf = b64uDecode(payload);
+    var aad = new TextEncoder().encode(topic);
+    return keyPromise.then(function (key) {
+      return crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12), additionalData: aad }, key, buf.slice(12));
+    }).then(function (pt) { return JSON.parse(new TextDecoder().decode(pt)); });
+  }
+
+  function normalizeServer(s) {
+    s = s.trim(); if (!s) return null;
+    if (!/^https?:\/\//i.test(s)) s = 'http://' + s;
+    try { var u = new URL(s); if (!u.hostname) return null; return (u.protocol + '//' + u.host + u.pathname).replace(/\/+$/, ''); }
+    catch (e) { return null; }
+  }
+
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  function waitForAck(sinceId) {
+    var deadline = Date.now() + ACK_TIMEOUT_MS;
+    function poll() {
+      if (Date.now() > deadline) return Promise.resolve(false);
+      return fetch(RELAY + topic + '/json?poll=1&since=' + encodeURIComponent(sinceId), { cache: 'no-store' })
+        .then(function (r) { return r.ok ? r.text() : ''; })
+        .then(function (text) {
+          var lines = text.split('\n').filter(Boolean), chain = Promise.resolve(false);
+          lines.forEach(function (line) {
+            chain = chain.then(function (found) {
+              if (found) return true;
+              var ev; try { ev = JSON.parse(line); } catch (e) { return false; }
+              if (ev.event !== 'message' || !ev.message) return false;
+              return decrypt(ev.message).then(function (m) { return m && m.type === 'ack'; }, function () { return false; });
+            });
+          });
+          return chain;
+        }, function () { return false; })
+        .then(function (found) { return found ? true : sleep(2000).then(poll); });
+    }
+    return poll();
+  }
+
+  $('f').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var server = normalizeServer($('server').value);
+    var username = $('username').value.trim();
+    var password = $('password').value;
+    if (!$('server').value.trim() || !username || !password) { show('err', t('missing')); return; }
+    if (!server) { show('err', t('badServer')); return; }
+
+    sendBtn.disabled = true; show('info', t('sending'));
+    encrypt({ v: 1, type: 'creds', server: server, username: username, password: password, ts: Date.now() })
+      .then(function (payload) {
+        return fetch(RELAY + topic, { method: 'POST', body: payload });
+      })
+      .then(function (r) { if (!r.ok) throw new Error('relay ' + r.status); return r.json(); })
+      .then(function (res) {
+        show('info', t('waiting'));
+        return waitForAck(res.id);
+      })
+      .then(function (acked) {
+        if (acked) { show('ok', t('done')); $('f').style.display = 'none'; }
+        else { show('err', t('noAck')); sendBtn.disabled = false; }
+      })
+      .catch(function () { show('err', t('netErr')); sendBtn.disabled = false; });
+  });
+})();
+</script>
+</body>
+</html>

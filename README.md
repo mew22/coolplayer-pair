@@ -1,0 +1,33 @@
+# CoolPlayer – phone pairing page
+
+Static page used by [CoolPlayer](https://github.com/mew22/CoolPlayer) so you can type your IPTV
+server, username and password on your phone instead of with the TV remote.
+
+Live at **https://mew22.github.io/coolplayer-pair/**. It only works when opened from the QR code
+shown on the TV.
+
+## How it works
+
+1. The TV creates a random **topic** and a random **256-bit key**, then shows a QR code:
+   `https://mew22.github.io/coolplayer-pair/#v=1&t=<topic>&k=<key>`
+2. Everything after `#` stays in the phone's browser: neither GitHub Pages nor the relay ever sees the key.
+   The page removes it from the address bar as soon as it has read it.
+3. The phone encrypts `{server, username, password, ts}` with **AES-256-GCM** (WebCrypto, the topic as
+   associated data) and posts the ciphertext to `https://ntfy.sh/<topic>`.
+4. The TV polls the topic, decrypts, checks the message is recent (< 10 min), logs in, and replies
+   with an encrypted `ack`. The page shows "Done" when it receives it.
+
+The relay ([ntfy.sh](https://ntfy.sh)) only ever stores unreadable data, for up to 12 hours.
+
+## Message format
+
+All messages are `base64url(iv[12] || AES-GCM ciphertext+tag)`, with `additionalData = topic`.
+
+| Type | Sent by | Plaintext JSON |
+|---|---|---|
+| `creds` | phone | `{"v":1,"type":"creds","server":"http://host:port","username":"…","password":"…","ts":<ms>}` |
+| `ack` | TV | `{"v":1,"type":"ack","ok":true,"ts":<ms>}` |
+
+## Hosting
+
+No build step: GitHub Pages serves `index.html` from the root of the `main` branch.
