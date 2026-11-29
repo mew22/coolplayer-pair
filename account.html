@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>CoolPlayer – Sign in your TV</title>
+<style>
+  :root { --bg:#0f1115; --card:#191c23; --fg:#e8eaf0; --muted:#9aa1b2; --accent:#4f8cff; --ok:#3ecf8e; --err:#ff6b6b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--fg);
+         min-height:100vh; display:flex; align-items:flex-start; justify-content:center; padding:24px 16px; }
+  main { width:100%; max-width:420px; }
+  h1 { font-size:1.4rem; margin:0 0 4px; }
+  p.sub { color:var(--muted); margin:0 0 20px; }
+  .card { background:var(--card); border-radius:14px; padding:20px; }
+  button.google { width:100%; padding:14px; font-size:1rem; font-weight:600; border:0; border-radius:10px; background:#fff; color:#1f1f1f;
+                  cursor:pointer; display:flex; align-items:center; justify-content:center; }
+  button.google svg { width:20px; height:20px; margin-right:10px; }
+  button:disabled { opacity:.5; cursor:default; }
+  .msg { margin-top:16px; padding:12px; border-radius:10px; display:none; }
+  .msg.show { display:block; }
+  .msg.ok { background:rgba(62,207,142,.12); color:var(--ok); }
+  .msg.err { background:rgba(255,107,107,.12); color:var(--err); }
+  .msg.info { background:rgba(79,140,255,.12); color:var(--accent); }
+  .note { color:var(--muted); font-size:.8rem; margin-top:18px; }
+  .note a { color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1 data-i18n="title">Sign in your TV</h1>
+  <p class="sub" data-i18n="subtitle">Your playlists, watch history, favourites and settings will follow you on every TV.</p>
+  <div class="card">
+    <button class="google" id="go" type="button" disabled>
+      <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.9 6.1C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.6c0-1.6-.1-3.1-.4-4.6H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.5 0 20.1 0 24s1 7.5 2.6 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.8-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>
+      <span data-i18n="google">Continue with Google</span>
+    </button>
+    <div class="msg" id="msg" role="status" aria-live="polite"></div>
+  </div>
+  <p class="note"><span data-i18n="privacy">Your TV receives your sign-in encrypted with a key that only it knows (it is in the QR code). The relay only sees unreadable data. You can sign out from the TV settings at any time.</span>
+    <a href="https://github.com/mew22/coolplayer-pair" data-i18n="source">Source code</a></p>
+</main>
+
+<script src="firebase-config.js"></script>
+<script type="module">
+  import { channelFromHash, t, applyI18n, show } from './channel.js';
+
+  const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
+  applyI18n();
+  const goBtn = document.getElementById('go');
+
+  const ch = channelFromHash('account');
+  if (!ch.ok) { show('err', t(ch.error)); throw new Error(ch.error); }
+  const cfg = window.COOLPLAYER_FIREBASE;
+  if (!cfg || !cfg.apiKey) { show('err', t('notConfigured')); throw new Error('not configured'); }
+
+  const [{ initializeApp }, A] = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js')]);
+  const app = initializeApp(cfg);
+  const auth = A.getAuth(app);
+  if (cfg.emulator && cfg.emulator.auth) A.connectAuthEmulator(auth, cfg.emulator.auth, { disableWarnings: true });
+
+  async function sendToTv(user) {
+    show('info', t('sending'));
+    const ack = await ch.send({ type: 'account', refreshToken: user.refreshToken, uid: user.uid, email: user.email || '' });
+    await A.signOut(auth).catch(() => {}); // the TV keeps its own session; nothing stays on this phone
+    if (ack && ack.ok) { show('ok', t('done').replace('{email}', user.email || '')); goBtn.style.display = 'none'; }
+    else if (ack) { show('err', t('rejected')); goBtn.disabled = false; }
+    else { show('err', t('noAck')); goBtn.disabled = false; }
+  }
+
+  // Coming back from a redirect sign-in.
+  try {
+    const r = await A.getRedirectResult(auth);
+    if (r && r.user) { await sendToTv(r.user); }
+  } catch (e) { show('err', t('signInFailed') + ' (' + (e.code || e.message) + ')'); }
+
+  goBtn.disabled = false;
+  goBtn.addEventListener('click', async () => {
+    goBtn.disabled = true;
+    const provider = new A.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    try {
+      const r = await A.signInWithPopup(auth, provider);
+      await sendToTv(r.user);
+    } catch (e) {
+      if (e && /popup-blocked|operation-not-supported|web-storage-unsupported/.test(e.code || '')) {
+        ch.saveForRedirect();
+        return A.signInWithRedirect(auth, provider);
+      }
+      if (e && e.code === 'auth/popup-closed-by-user') { goBtn.disabled = false; return; }
+      show('err', t(e && e.channel ? 'netErr' : 'signInFailed') + (e && e.code ? ' (' + e.code + ')' : ''));
+      goBtn.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>

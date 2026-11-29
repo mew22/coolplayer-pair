@@ -6,6 +6,13 @@ server, username and password on your phone instead of with the TV remote.
 Live at **https://mew22.github.io/coolplayer-pair/**. It only works when opened from the QR code
 shown on the TV.
 
+Two pages:
+
+- `index.html`: type the IPTV server, username and password (*Add playlist* on the TV).
+- `account.html`: sign in with Google for the optional cloud account (*Settings → Account* on the TV).
+  It uses the Firebase JS SDK with the project in `firebase-config.js` (null = not set up). The TV receives
+  the Firebase refresh token, encrypted; the phone signs out right after.
+
 ## How it works
 
 1. The TV creates a random **topic** and a random **256-bit key**, then shows a QR code:
@@ -26,6 +33,7 @@ All messages are `base64url(iv[12] || AES-GCM ciphertext+tag)`, with `additional
 | Type | Sent by | Plaintext JSON |
 |---|---|---|
 | `creds` | phone | `{"v":1,"type":"creds","server":"http://host:port","username":"…","password":"…","ts":<ms>}` |
+| `account` | phone | `{"v":1,"type":"account","refreshToken":"…","uid":"…","email":"…","ts":<ms>}` |
 | `ack` | TV | `{"v":1,"type":"ack","ok":<true or false>,"ts":<ms>}` (`false`: the TV could not log in, it keeps listening) |
 
 ## Hosting
