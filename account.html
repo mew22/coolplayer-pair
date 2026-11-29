@@ -128,6 +128,8 @@
     goBtn.style.display = 'none';
     let ent = null;
     try {
+      // Applies a whitelist entry (admin / test account, offer) before reading the access state.
+      await call('claimAccess')({}).catch(() => {});
       ent = await entitlement(user);
       if (waitForPayment && !(ent && ent.active)) {
         show('info', t('confirming'));
