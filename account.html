@@ -30,6 +30,15 @@
   .plan .price { font-size:1.6rem; font-weight:700; margin:6px 0 10px; }
   .plan .price small { font-size:.9rem; font-weight:400; color:var(--muted); }
   .plan ul { margin:0 0 14px; padding-left:18px; color:var(--muted); }
+  .periods { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:10px 0 14px; border:0; padding:0; }
+  .periods label { position:relative; display:block; padding:12px; border-radius:10px; border:1px solid #2c313c; cursor:pointer; }
+  .periods input { position:absolute; opacity:0; }
+  .periods label:has(input:checked) { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
+  .periods input:focus-visible + .p-name { outline:2px solid var(--accent); outline-offset:2px; }
+  .periods .p-name { display:block; color:var(--muted); font-size:.85rem; }
+  .periods .p-price { display:block; font-size:1.3rem; font-weight:700; margin-top:2px; }
+  .periods .p-price small { font-size:.85rem; font-weight:400; color:var(--muted); }
+  .periods .p-save { display:block; color:var(--ok); font-size:.8rem; margin-top:2px; min-height:1em; }
   button.pay, button.manage { width:100%; padding:14px; font-size:1rem; font-weight:600; border:0; border-radius:10px; cursor:pointer; }
   button.pay { background:var(--accent); color:#fff; }
   button.manage { display:none; margin-top:12px; background:transparent; color:var(--fg); border:1px solid #2c313c; }
@@ -48,7 +57,12 @@
     </button>
     <div class="plan" id="plan">
       <h2 data-i18n="planTitle">Multi-TV sync</h2>
-      <div class="price">10 € <small data-i18n="perYear">/ year</small></div>
+      <fieldset class="periods" id="periods">
+        <label><input type="radio" name="period" value="yearly" checked><span class="p-name" data-i18n="yearly">Yearly</span>
+          <span class="p-price">10 € <small data-i18n="perYear">/ year</small></span><span class="p-save" data-i18n="saveYear">Save 58 %</span></label>
+        <label><input type="radio" name="period" value="monthly"><span class="p-name" data-i18n="monthly">Monthly</span>
+          <span class="p-price">2 € <small data-i18n="perMonth">/ month</small></span><span class="p-save"></span></label>
+      </fieldset>
       <ul>
         <li data-i18n="b1">Playlists, history, resume positions, favourites and settings on every TV</li>
         <li id="trialLine" data-i18n="bTrial">7 days free, charged only after the trial</li>
@@ -143,7 +157,11 @@
       return;
     }
     // 7-day trial only for accounts that never had a subscription (same rule as the server).
-    if (ent) { $('trialLine').style.display = 'none'; payBtn.textContent = t('subscribeYear'); }
+    const period = () => (document.querySelector('input[name="period"]:checked') || {}).value || 'yearly';
+    const label = () => { if (ent) payBtn.textContent = t(period() === 'monthly' ? 'subscribeMonth' : 'subscribeYear'); };
+    if (ent) $('trialLine').style.display = 'none';
+    document.querySelectorAll('input[name="period"]').forEach(r => { r.onchange = label; });
+    label();
     if (waitForPayment) show('err', t('notYet'));
     else if (checkout === 'cancel') show('info', t('cancelled'));
     else msgClear();
@@ -153,7 +171,7 @@
       payBtn.disabled = true;
       show('info', t('toStripe'));
       try {
-        const r = await call('createCheckoutSession')({ returnUrl: pageUrl });
+        const r = await call('createCheckoutSession')({ returnUrl: pageUrl, plan: period() });
         ch.saveForRedirect();               // keep the TV channel across the Stripe redirect
         location.href = r.data.url;
       } catch (e) {

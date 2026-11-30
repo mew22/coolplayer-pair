@@ -17,9 +17,10 @@ const FR = {
   noAck: 'Envoyé, mais la TV n’a pas confirmé. Vérifiez que le QR code est toujours affiché, puis réessayez.',
   netErr: 'Impossible de joindre le relais. Vérifiez la connexion du téléphone et réessayez.',
   signInFailed: 'La connexion Google a échoué.',
-  planTitle: 'Synchro multi-TV', perYear: '/ an',
+  planTitle: 'Synchro multi-TV', perYear: '/ an', perMonth: '/ mois',
+  yearly: 'Annuel', monthly: 'Mensuel', saveYear: '58 % d’économie',
   bTrial: '7 jours gratuits, prélevé seulement après l’essai',
-  startTrial: 'Commencer l’essai gratuit de 7 jours', subscribeYear: 'S’abonner pour 10 € / an',
+  startTrial: 'Commencer l’essai gratuit de 7 jours', subscribeYear: 'S’abonner pour 10 € / an', subscribeMonth: 'S’abonner pour 2 € / mois',
   b1: 'Playlists, historique, reprise de lecture, favoris et réglages sur toutes vos TV',
   b2: 'Résiliable à tout moment', subscribe: 'S’abonner', manage: 'Gérer mon abonnement',
   doneNoSub: 'Votre TV est connectée à {email}, mais la synchro demande un abonnement.',
@@ -47,6 +48,7 @@ const EN = {
   toStripe: 'Opening secure payment…',
   payErr: 'The payment service did not answer. Please try again.',
   subscribeYear: 'Subscribe for 10 € / year',
+  subscribeMonth: 'Subscribe for 2 € / month',
   manageHint: 'Your subscription is active. Tap “Manage subscription” to cancel, change your card or get invoices.'
 };
 const isFr = /^fr\b/i.test(navigator.language || '');
