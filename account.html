@@ -156,6 +156,13 @@
       if (sent) await A.signOut(auth).catch(() => {}); // the TV keeps its own session; nothing stays on this phone
       return;
     }
+    // Android app: no purchase here (Google Play payment rules); the account is sent as it is and
+    // the app says that sync needs an active plan.
+    if (ch.app === 'android') {
+      const sent = await sendToTv(user, false);
+      if (sent) await A.signOut(auth).catch(() => {});
+      return;
+    }
     // 7-day trial only for accounts that never had a subscription (same rule as the server).
     const period = () => (document.querySelector('input[name="period"]:checked') || {}).value || 'yearly';
     const label = () => { if (ent) payBtn.textContent = t(period() === 'monthly' ? 'subscribeMonth' : 'subscribeYear'); };
