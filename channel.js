@@ -74,8 +74,9 @@ function b64uEncode(bytes) {
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const STORE = 'cp-pair-' + location.pathname;
 
-/* Reads #v=1&t=<topic>&k=<key> (or what was saved before a redirect sign-in), then removes it
-   from the address bar. */
+/* Reads #v=1&t=<topic>&k=<key>[&a=android] (or what was saved before a redirect sign-in), then
+   removes it from the address bar. a=android: the link comes from the Android app (no purchase
+   on this page for it: Google Play payment rules). */
 export function channelFromHash(type) {
   const params = {};
   location.hash.replace(/^#/, '').split('&').forEach(kv => {
@@ -123,6 +124,8 @@ export function channelFromHash(type) {
 
   return {
     ok: true,
+    /* Which app showed the QR code: "android", or "" for the TV web apps. */
+    app: params.a || '',
     /* Sends {type, ...fields} and resolves with the TV's ack ({ok}) or null on timeout. */
     async send(fields) {
       let res;
@@ -135,7 +138,7 @@ export function channelFromHash(type) {
     },
     /* Keeps the channel across a redirect sign-in (same tab, sessionStorage only). */
     saveForRedirect() {
-      try { sessionStorage.setItem(STORE, JSON.stringify({ v: params.v, t: params.t, k: params.k })); } catch (e) { /* ignore */ }
+      try { sessionStorage.setItem(STORE, JSON.stringify({ v: params.v, t: params.t, k: params.k, a: params.a })); } catch (e) { /* ignore */ }
     }
   };
 }
