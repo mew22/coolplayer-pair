@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>CoolPlayer – Supprimer mon compte / Delete my account</title>
+<meta name="description" content="Supprimer votre compte CoolPlayer et ses données. Delete your CoolPlayer account and its data.">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+<script>
+  (function () {
+    var l = 'en';
+    try { l = localStorage.getItem('cp-lang') || ''; } catch (e) { l = ''; }
+    if (l !== 'fr' && l !== 'en') l = /^fr\b/i.test(navigator.language || '') ? 'fr' : 'en';
+    document.documentElement.setAttribute('data-lang', l);
+    document.documentElement.setAttribute('lang', l);
+  })();
+</script>
+<style>
+  /* Both languages are in the page; the script keeps the one matching navigator.language. */
+  html[data-lang="fr"] [lang="en"]:not(.keep), html[data-lang="en"] [lang="fr"]:not(.keep) { display: none; }
+  .langs a, .langs strong { margin-right: 6px; }
+  .flow { margin-top: 12px; max-width: 520px; }
+  .flow button { width: 100%; padding: 13px; font: inherit; font-weight: 600; border-radius: 10px; cursor: pointer; border: 0; }
+  .flow button:disabled { opacity: .5; cursor: default; }
+  button.google { background: #fff; color: #1f1f1f; border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; gap: 10px; }
+  button.google svg { width: 20px; height: 20px; }
+  button.danger { background: #d93a3a; color: #fff; margin-top: 12px; }
+  button.plain { background: transparent; color: var(--text); border: 1px solid var(--line); margin-top: 10px; }
+  .confirm { display: none; }
+  .confirm.show { display: block; }
+  .confirm label { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; }
+  .confirm input { margin-top: 5px; }
+  .msg { margin-top: 14px; padding: 12px 14px; border-radius: 10px; display: none; }
+  .msg.show { display: block; }
+  .msg.ok { background: rgba(63, 185, 80, .14); color: var(--ok); }
+  .msg.err { background: rgba(217, 58, 58, .14); color: #e5534b; }
+  .msg.info { background: rgba(79, 140, 255, .14); color: var(--accent); }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="./"><img src="icon.png" alt="">CoolPlayer</a>
+  <nav><a href="./#faq">FAQ</a><a href="mentions-legales.html#contact">Contact</a></nav>
+</div></header>
+
+<main class="wrap">
+<article class="legal">
+  <p class="meta langs keep"><a href="#" data-set-lang="fr" lang="fr" class="keep">Français</a> / <a href="#" data-set-lang="en" lang="en" class="keep">English</a></p>
+
+  <h1><span lang="fr">Supprimer mon compte CoolPlayer</span><span lang="en"> Delete my CoolPlayer account</span></h1>
+
+  <div lang="fr">
+    <p>Cette page permet de supprimer votre compte CoolPlayer (compte Multi-TV, connexion avec Google) et toutes les données qui y sont associées. La suppression est <strong>immédiate et définitive</strong>.</p>
+    <h2>Données supprimées</h2>
+    <ul>
+      <li>votre compte (identifiant, adresse e-mail et nom fournis par Google) ;</li>
+      <li>les listes de lecture synchronisées (adresses de serveur et identifiants saisis) ;</li>
+      <li>les favoris, l'historique et les positions de reprise ;</li>
+      <li>les réglages synchronisés ;</li>
+      <li>les données d'abonnement (statut, formule, dates, identifiants Stripe ou Google Play).</li>
+    </ul>
+    <h2>Abonnement</h2>
+    <ul>
+      <li>Un abonnement souscrit sur le site (Stripe) est <strong>résilié immédiatement</strong>.</li>
+      <li>Un abonnement souscrit dans Google Play <strong>doit être résilié dans Google Play</strong>, sinon Google continue de le facturer : <a href="https://play.google.com/store/account/subscriptions">play.google.com/store/account/subscriptions</a>.</li>
+    </ul>
+    <h2>Données conservées</h2>
+    <p>Seules les factures sont conservées 10 ans, par Stripe et au titre de nos obligations légales (comptables et fiscales). Les données enregistrées localement sur un appareil utilisé sans compte ne nous sont jamais transmises : désinstallez l'application ou effacez ses données pour les supprimer.</p>
+    <h2>Depuis l'application</h2>
+    <p>Ouvrez CoolPlayer, puis <strong>Réglages → Compte → Supprimer mon compte</strong> et confirmez.</p>
+    <h2>Depuis cette page</h2>
+    <p>Connectez-vous avec le compte Google utilisé dans CoolPlayer, puis confirmez la suppression.</p>
+  </div>
+
+  <div lang="en">
+    <p>This page lets you delete your CoolPlayer account (Multi-TV account, signed in with Google) and all the data linked to it. Deletion is <strong>immediate and permanent</strong>.</p>
+    <h2>Data deleted</h2>
+    <ul>
+      <li>your account (identifier, email address and name provided by Google);</li>
+      <li>synced playlists (server addresses and credentials you entered);</li>
+      <li>favourites, watch history and resume positions;</li>
+      <li>synced settings;</li>
+      <li>subscription records (status, plan, dates, Stripe or Google Play identifiers).</li>
+    </ul>
+    <h2>Subscription</h2>
+    <ul>
+      <li>A subscription bought on the website (Stripe) is <strong>cancelled immediately</strong>.</li>
+      <li>A subscription bought in Google Play <strong>must be cancelled in Google Play</strong>, otherwise Google keeps charging it: <a href="https://play.google.com/store/account/subscriptions">play.google.com/store/account/subscriptions</a>.</li>
+    </ul>
+    <h2>Data kept</h2>
+    <p>Only invoices are kept for 10 years, by Stripe and under our legal (accounting and tax) obligations. Data stored locally on a device used without an account is never sent to us: uninstall the app or clear its data to remove it.</p>
+    <h2>From the app</h2>
+    <p>Open CoolPlayer, then <strong>Settings → Account → Delete my account</strong> and confirm.</p>
+    <h2>From this page</h2>
+    <p>Sign in with the Google account you use in CoolPlayer, then confirm the deletion.</p>
+  </div>
+
+  <div class="flow">
+    <noscript><p lang="fr" class="keep">JavaScript est nécessaire pour la suppression en ligne. / <span lang="en">JavaScript is required to delete online.</span></p></noscript>
+    <button class="google" id="signin" type="button" disabled>
+      <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.9 6.1C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.6c0-1.6-.1-3.1-.4-4.6H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.5 0 20.1 0 24s1 7.5 2.6 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.8-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>
+      <span lang="fr">Se connecter avec Google</span><span lang="en">Sign in with Google</span>
+    </button>
+    <div class="confirm" id="confirm">
+      <p id="who" class="meta"></p>
+      <label><input type="checkbox" id="sure">
+        <span><span lang="fr">Je comprends que mon compte et toutes ses données seront supprimés définitivement.</span><span lang="en">I understand that my account and all its data will be permanently deleted.</span></span></label>
+      <button class="danger" id="del" type="button" disabled><span lang="fr">Supprimer définitivement mon compte</span><span lang="en">Permanently delete my account</span></button>
+      <button class="plain" id="cancel" type="button"><span lang="fr">Annuler</span><span lang="en">Cancel</span></button>
+    </div>
+    <div class="msg" id="msg" role="status" aria-live="polite"></div>
+  </div>
+
+  <h2><span lang="fr">Besoin d'aide ?</span><span lang="en">Need help?</span></h2>
+  <p><span lang="fr">Si vous ne pouvez pas utiliser l'application ni cette page, écrivez à </span><span lang="en">If you cannot use the app or this page, email </span><a href="mailto:kalyagan.biz@gmail.com?subject=CoolPlayer%20-%20Suppression%20de%20compte%20%2F%20Account%20deletion">kalyagan.biz@gmail.com</a><span lang="fr"> depuis l'adresse de votre compte en demandant la suppression ; elle est effectuée sous 30 jours au plus.</span><span lang="en"> from your account's address asking for deletion; it is done within 30 days at most.</span></p>
+  <p class="meta"><span lang="fr">Voir aussi la </span><span lang="en">See also the </span><a href="confidentialite.html" lang="fr">politique de confidentialité</a><a href="privacy.html" lang="en">privacy policy</a>.</p>
+</article>
+</main>
+
+<footer><div class="wrap">
+  <a href="cgv.html" class="keep">Conditions générales de vente</a><a href="confidentialite.html" class="keep">Confidentialité</a><a href="privacy.html" lang="en" class="keep">Privacy</a><a href="delete-account.html" class="keep">Supprimer mon compte / Delete my account</a><a href="mentions-legales.html" class="keep">Mentions légales</a>
+  <p>© 2026 <span class="ph">[Nom de l'entreprise]</span> – CoolPlayer</p>
+</div></footer>
+
+<script src="../firebase-config.js"></script>
+<script type="module" src="delete-account.js"></script>
+</body>
+</html>
