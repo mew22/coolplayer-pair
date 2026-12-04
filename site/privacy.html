@@ -27,7 +27,7 @@
   <p>This policy applies to the CoolPlayer app for Smart TVs (LG webOS, Samsung Tizen), to the CoolPlayer app for Android and Google TV distributed on Google Play, and to this website.</p>
 
   <h2>Without an account</h2>
-  <p>Used without an account, CoolPlayer stores your playlists, favourites, history and settings <strong>only on your device</strong> (TV, phone, tablet or Google TV). Nothing is sent to the Seller. The app only contacts the servers of the playlists you add.</p>
+  <p>Used without an account, CoolPlayer stores your playlists, favourites, history and settings <strong>only on your device</strong> (TV, phone, tablet or Google TV). Nothing is sent to the Seller, except crash reports from the Android app (see below). The app only contacts the servers of the playlists you add.</p>
 
   <h2>With the Multi-TV account</h2>
   <ul>
@@ -45,9 +45,17 @@
     <li>Cancellation, refunds and the payment method of a Google Play subscription are managed in Google Play (<a href="https://play.google.com/store/account/subscriptions">play.google.com/store/account/subscriptions</a>).</li>
   </ul>
 
+  <h2>Crash reports (Android app)</h2>
+  <p>When the Android or Google TV app crashes, it sends a crash report to Firebase Crashlytics, with or without an account.</p>
+  <ul>
+    <li><strong>Data sent</strong>: the technical trace of the error, app version, device model, Android version, memory and disk state, and a random installation identifier. The report contains neither your name, nor your email address, nor your playlists or their credentials. It is not linked to your CoolPlayer account.</li>
+    <li><strong>Purpose</strong>: find and fix the errors that make the app crash. Legal basis: legitimate interest (a working, stable app).</li>
+    <li><strong>Retention</strong>: 90 days, then deleted automatically by Firebase.</li>
+  </ul>
+
   <h2>Processors and hosting</h2>
   <ul>
-    <li><strong>Google Firebase</strong> (Authentication, Cloud Firestore, Cloud Functions): database hosted in the European Union.</li>
+    <li><strong>Google Firebase</strong> (Authentication, Cloud Firestore, Cloud Functions): database hosted in the European Union. Firebase Crashlytics: crash reports of the Android app.</li>
     <li><strong>Stripe Payments Europe Ltd.</strong>: payment on the website, invoices, customer portal. See <a href="https://stripe.com/privacy">stripe.com/privacy</a>.</li>
     <li><strong>Google LLC / Google Commerce Ltd</strong>: sale and payment of subscriptions bought in Google Play (Google Play Billing). See <a href="https://policies.google.com/privacy">policies.google.com/privacy</a>.</li>
   </ul>

@@ -27,7 +27,7 @@
   <p>La présente politique s'applique à l'application CoolPlayer pour Smart TV (LG webOS, Samsung Tizen), à l'application CoolPlayer pour Android et Google TV distribuée sur Google Play, ainsi qu'au présent site.</p>
 
   <h2>Sans compte</h2>
-  <p>Utilisé sans compte, CoolPlayer enregistre vos listes de lecture, favoris, historique et réglages <strong>uniquement sur votre appareil</strong> (TV, téléphone, tablette ou Google TV). Rien n'est envoyé au Vendeur. L'application contacte seulement les serveurs des listes que vous ajoutez.</p>
+  <p>Utilisé sans compte, CoolPlayer enregistre vos listes de lecture, favoris, historique et réglages <strong>uniquement sur votre appareil</strong> (TV, téléphone, tablette ou Google TV). Rien n'est envoyé au Vendeur, sauf les rapports de plantage de l'application Android (voir plus bas). L'application contacte seulement les serveurs des listes que vous ajoutez.</p>
 
   <h2>Avec le compte Multi-TV</h2>
   <ul>
@@ -45,9 +45,17 @@
     <li>La résiliation, le remboursement et le moyen de paiement d'un abonnement Google Play se gèrent dans Google Play (<a href="https://play.google.com/store/account/subscriptions">play.google.com/store/account/subscriptions</a>).</li>
   </ul>
 
+  <h2>Rapports de plantage (application Android)</h2>
+  <p>Quand l'application Android ou Google TV plante, elle envoie un rapport de plantage à Firebase Crashlytics, avec ou sans compte.</p>
+  <ul>
+    <li><strong>Données envoyées</strong> : trace technique de l'erreur, version de l'application, modèle de l'appareil, version d'Android, état de la mémoire et du stockage, et un identifiant d'installation aléatoire. Le rapport ne contient ni votre nom, ni votre adresse e-mail, ni vos listes de lecture ou leurs identifiants. Il n'est pas rattaché à votre compte CoolPlayer.</li>
+    <li><strong>Finalité</strong> : trouver et corriger les erreurs qui font planter l'application. Base légale : intérêt légitime (une application fonctionnelle et stable).</li>
+    <li><strong>Conservation</strong> : 90 jours, puis suppression automatique par Firebase.</li>
+  </ul>
+
   <h2>Sous-traitants et hébergement</h2>
   <ul>
-    <li><strong>Google Firebase</strong> (Authentication, Cloud Firestore, Cloud Functions) : base de données hébergée dans l'Union européenne.</li>
+    <li><strong>Google Firebase</strong> (Authentication, Cloud Firestore, Cloud Functions) : base de données hébergée dans l'Union européenne. Firebase Crashlytics : rapports de plantage de l'application Android.</li>
     <li><strong>Stripe Payments Europe Ltd.</strong> : paiement sur le site, factures, espace client. Voir <a href="https://stripe.com/fr/privacy">stripe.com/fr/privacy</a>.</li>
     <li><strong>Google LLC / Google Commerce Ltd</strong> : vente et paiement des abonnements souscrits dans Google Play (Google Play Billing). Voir <a href="https://policies.google.com/privacy?hl=fr">policies.google.com/privacy</a>.</li>
   </ul>
