@@ -18,7 +18,7 @@
 <article class="legal">
   <p class="meta"><a href="confidentialite.html" hreflang="fr" lang="fr">Français</a> / <strong>English</strong></p>
   <h1>Privacy policy</h1>
-  <p class="meta">Effective as of 3 December 2026</p>
+  <p class="meta">Effective as of 26 December 2026</p>
 
   <h2>Data controller</h2>
   <p><span class="ph">[Nom de l'entreprise]</span>, see the <a href="mentions-legales.html" lang="fr">legal notice (mentions légales)</a>.</p>
@@ -27,7 +27,7 @@
   <p>This policy applies to the CoolPlayer app for Smart TVs (LG webOS, Samsung Tizen), to the CoolPlayer app for Android and Google TV distributed on Google Play, and to this website.</p>
 
   <h2>Without an account</h2>
-  <p>Used without an account, CoolPlayer stores your playlists, favourites, history and settings <strong>only on your device</strong> (TV, phone, tablet or Google TV). Nothing is sent to the Seller, except crash reports from the Android app (see below). The app only contacts the servers of the playlists you add.</p>
+  <p>Used without an account, CoolPlayer stores your playlists, favourites, history and settings <strong>only on your device</strong> (TV, phone, tablet or Google TV). Nothing is sent to the Seller, except crash reports from the Android app and, if you use phone setup by QR code, the encrypted message that our service forwards (see below). Otherwise the app only contacts the servers of the playlists you add, and the ntfy.sh relay when you use a QR code.</p>
 
   <h2>With the Multi-TV account</h2>
   <ul>
@@ -51,6 +51,14 @@
     <li><strong>Data sent</strong>: the technical trace of the error, app version, device model, Android version, memory and disk state, and a random installation identifier. The report contains neither your name, nor your email address, nor your playlists or their credentials. It is not linked to your CoolPlayer account.</li>
     <li><strong>Purpose</strong>: find and fix the errors that make the app crash. Legal basis: legitimate interest (a working, stable app).</li>
     <li><strong>Retention</strong>: 90 days, then deleted automatically by Firebase.</li>
+  </ul>
+
+  <h2>Phone setup by QR code</h2>
+  <p>Typing a playlist or signing in to your account on your phone, after scanning the QR code shown by your TV or Android device, goes through two services.</p>
+  <ul>
+    <li><strong>ntfy.sh relay</strong> (a public message service run by ntfy LLC, which is not our processor): it receives the IP address of the TV or Android device and of the phone, which reads the reply there. It carries the encrypted messages, which it cannot read: it keeps them 12 hours by default, and copies may remain in its backups for up to 14 days. Its server logs record IP addresses and the random pairing identifier for up to 60 days. See <a href="https://docs.ntfy.sh/privacy/">docs.ntfy.sh/privacy</a>.</li>
+    <li><strong>Our <code>pairSend</code> function</strong> (Google Firebase Cloud Functions): it forwards the phone's encrypted message to ntfy.sh without keeping it, and cannot read it. It uses the phone's IP address for a short time, in memory, to limit abuse. As with any Cloud Function, Google's technical logs also record the call with the IP address, for 30 days by default.</li>
+    <li><strong>Purpose</strong>: deliver what you type on the phone to your TV or Android device. Legal basis: performance of the contract; legitimate interest for limiting abuse.</li>
   </ul>
 
   <h2>Processors and hosting</h2>

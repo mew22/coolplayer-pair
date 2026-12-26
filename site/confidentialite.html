@@ -18,7 +18,7 @@
 <article class="legal">
   <p class="meta"><strong>Français</strong> / <a href="privacy.html" hreflang="en" lang="en">English</a></p>
   <h1>Politique de confidentialité</h1>
-  <p class="meta">En vigueur au 3 décembre 2026</p>
+  <p class="meta">En vigueur au 26 décembre 2026</p>
 
   <h2>Responsable du traitement</h2>
   <p><span class="ph">[Nom de l'entreprise]</span>, voir les <a href="mentions-legales.html">mentions légales</a>.</p>
@@ -27,7 +27,7 @@
   <p>La présente politique s'applique à l'application CoolPlayer pour Smart TV (LG webOS, Samsung Tizen), à l'application CoolPlayer pour Android et Google TV distribuée sur Google Play, ainsi qu'au présent site.</p>
 
   <h2>Sans compte</h2>
-  <p>Utilisé sans compte, CoolPlayer enregistre vos listes de lecture, favoris, historique et réglages <strong>uniquement sur votre appareil</strong> (TV, téléphone, tablette ou Google TV). Rien n'est envoyé au Vendeur, sauf les rapports de plantage de l'application Android (voir plus bas). L'application contacte seulement les serveurs des listes que vous ajoutez.</p>
+  <p>Utilisé sans compte, CoolPlayer enregistre vos listes de lecture, favoris, historique et réglages <strong>uniquement sur votre appareil</strong> (TV, téléphone, tablette ou Google TV). Rien n'est envoyé au Vendeur, sauf les rapports de plantage de l'application Android et, si vous utilisez la configuration par QR code depuis le téléphone, le message chiffré que notre service transmet (voir plus bas). Sinon, l'application contacte seulement les serveurs des listes que vous ajoutez, et le relais ntfy.sh quand vous utilisez un QR code.</p>
 
   <h2>Avec le compte Multi-TV</h2>
   <ul>
@@ -51,6 +51,14 @@
     <li><strong>Données envoyées</strong> : trace technique de l'erreur, version de l'application, modèle de l'appareil, version d'Android, état de la mémoire et du stockage, et un identifiant d'installation aléatoire. Le rapport ne contient ni votre nom, ni votre adresse e-mail, ni vos listes de lecture ou leurs identifiants. Il n'est pas rattaché à votre compte CoolPlayer.</li>
     <li><strong>Finalité</strong> : trouver et corriger les erreurs qui font planter l'application. Base légale : intérêt légitime (une application fonctionnelle et stable).</li>
     <li><strong>Conservation</strong> : 90 jours, puis suppression automatique par Firebase.</li>
+  </ul>
+
+  <h2>Configuration depuis le téléphone (QR code)</h2>
+  <p>Saisir une liste de lecture ou vous connecter à votre compte sur votre téléphone, après avoir scanné le QR code affiché par la TV ou l'appareil Android, passe par deux services.</p>
+  <ul>
+    <li><strong>Relais ntfy.sh</strong> (service de messagerie public exploité par ntfy LLC, qui n'est pas notre sous-traitant) : il reçoit l'adresse IP de la TV ou de l'appareil Android et celle du téléphone, qui y lit la réponse. Il achemine les messages chiffrés, qu'il ne peut pas lire : il les conserve 12 heures par défaut, et des copies peuvent rester dans ses sauvegardes jusqu'à 14 jours. Les journaux de ses serveurs enregistrent les adresses IP et l'identifiant aléatoire d'appairage pendant 60 jours au plus. Voir <a href="https://docs.ntfy.sh/privacy/">docs.ntfy.sh/privacy</a>.</li>
+    <li><strong>Notre fonction <code>pairSend</code></strong> (Google Firebase Cloud Functions) : elle transmet le message chiffré du téléphone à ntfy.sh sans le conserver, et ne peut pas le lire. Elle utilise l'adresse IP du téléphone peu de temps, en mémoire, pour limiter les abus. Comme pour toute Cloud Function, les journaux techniques de Google enregistrent aussi l'appel avec l'adresse IP, pendant 30 jours par défaut.</li>
+    <li><strong>Finalité</strong> : transmettre à votre TV ou appareil Android ce que vous saisissez sur le téléphone. Base légale : exécution du contrat ; intérêt légitime pour la limitation des abus.</li>
   </ul>
 
   <h2>Sous-traitants et hébergement</h2>
