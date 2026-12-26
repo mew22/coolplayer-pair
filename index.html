@@ -62,7 +62,10 @@
   'use strict';
 
   var RELAY = 'https://ntfy.sh/';
+  var SEND_URL = 'https://europe-west1-coolplayer-4aad3.cloudfunctions.net/pairSend';
   var ACK_TIMEOUT_MS = 60000;
+  var FIRST_READ_MS = 5000, READ_MS = 10000;
+  var RETRY_MS = [5000, 10000, 15000];
 
   // ---- i18n (en / fr) ----
   var FR = {
@@ -78,8 +81,11 @@
     missing: 'Remplissez tous les champs.',
     sending: 'Envoi en cours…', waiting: 'Envoyé. En attente de la TV…',
     done: 'C’est fait ! Votre TV est connectée. Vous pouvez fermer cette page.',
-    noAck: 'Envoyé, mais la TV n’a pas confirmé. Vérifiez que l’écran de connexion est toujours affiché, puis réessayez.',
-    netErr: 'Impossible de joindre le relais. Vérifiez la connexion du téléphone et réessayez.',
+    busyRetry: 'Le relais est occupé. Nouvel essai dans quelques secondes…',
+    busy: 'Le relais est occupé. Rien n’a été envoyé. Attendez une minute, puis réessayez.',
+    relayErr: 'Le relais n’a pas répondu correctement. Regardez la TV : si elle n’est pas connectée, réessayez.',
+    netErr: 'Connexion impossible. Vérifiez la connexion du téléphone et réessayez.',
+    noAck: 'Envoyé. Regardez la TV : si elle est connectée, c’est terminé. Sinon, vérifiez que le QR code est toujours affiché, puis réessayez.',
     rejected: 'La TV n’a pas pu se connecter avec ces informations. Vérifiez-les et renvoyez.'
   };
   var EN = {
@@ -90,8 +96,11 @@
     missing: 'Please fill in every field.',
     sending: 'Sending…', waiting: 'Sent. Waiting for the TV…',
     done: 'Done! Your TV is connected. You can close this page.',
-    noAck: 'Sent, but the TV did not confirm. Make sure the login screen is still open on the TV, then try again.',
-    netErr: 'Could not reach the relay. Check your phone’s connection and try again.',
+    busyRetry: 'The relay is busy. Trying again in a few seconds…',
+    busy: 'The relay is busy. Nothing was sent. Wait a minute, then try again.',
+    relayErr: 'The relay did not answer correctly. Look at the TV: if it is not connected, try again.',
+    netErr: 'Could not connect. Check your phone’s connection and try again.',
+    noAck: 'Sent. Look at the TV: if it is connected, you are done. If not, make sure the QR code is still on screen, then try again.',
     rejected: 'The TV could not log in with these details. Check them and send again.'
   };
   var isFr = /^fr\b/i.test(navigator.language || '');
@@ -170,10 +179,24 @@
 
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
+  function failure(reason) { var e = new Error(reason); e.reason = reason; return e; }
+
+  function publish(message, attempt) {
+    return fetch(SEND_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: { topic: topic, message: message } }) })
+      .then(function (r) {
+        return r.json().catch(function () { return null; }).then(function (body) {
+          if (r.ok && body && body.result && body.result.id) return body.result.id;
+          if (!(body && body.error && body.error.status === 'RESOURCE_EXHAUSTED')) throw failure('relayErr');
+          if (attempt === RETRY_MS.length) throw failure('busy');
+          show('info', t('busyRetry'));
+          return sleep(RETRY_MS[attempt]).then(function () { return publish(message, attempt + 1); });
+        });
+      }, function () { throw failure('netErr'); });
+  }
+
   function waitForAck(sinceId) {
     var deadline = Date.now() + ACK_TIMEOUT_MS;
-    function poll() {
-      if (Date.now() > deadline) return Promise.resolve(null);
+    function read() {
       return fetch(RELAY + topic + '/json?poll=1&since=' + encodeURIComponent(sinceId), { cache: 'no-store' })
         .then(function (r) { return r.ok ? r.text() : ''; })
         .then(function (text) {
@@ -187,10 +210,15 @@
             });
           });
           return chain;
-        }, function () { return null; })
-        .then(function (found) { return found ? found : sleep(2000).then(poll); });
+        }, function () { return null; });
     }
-    return poll();
+    function poll(delay) {
+      var left = deadline - Date.now(), last = delay >= left;
+      return sleep(Math.max(0, Math.min(delay, left))).then(read).then(function (found) {
+        return found || last ? found : poll(READ_MS * (0.8 + Math.random() * 0.4));
+      });
+    }
+    return poll(FIRST_READ_MS);
   }
 
   $('f').addEventListener('submit', function (e) {
@@ -203,20 +231,17 @@
 
     sendBtn.disabled = true; show('info', t('sending'));
     encrypt({ v: 1, type: 'creds', server: server, username: username, password: password, ts: Date.now() })
-      .then(function (payload) {
-        return fetch(RELAY + topic, { method: 'POST', body: payload });
-      })
-      .then(function (r) { if (!r.ok) throw new Error('relay ' + r.status); return r.json(); })
-      .then(function (res) {
+      .then(function (payload) { return publish(payload, 0); })
+      .then(function (id) {
         show('info', t('waiting'));
-        return waitForAck(res.id);
+        return waitForAck(id);
       })
       .then(function (ack) {
         if (ack && ack.ok) { show('ok', t('done')); $('f').style.display = 'none'; }
         else if (ack) { show('err', t('rejected')); sendBtn.disabled = false; }
         else { show('err', t('noAck')); sendBtn.disabled = false; }
       })
-      .catch(function () { show('err', t('netErr')); sendBtn.disabled = false; });
+      .catch(function (e) { show('err', t((e && e.reason) || 'relayErr')); sendBtn.disabled = false; });
   });
 })();
 </script>

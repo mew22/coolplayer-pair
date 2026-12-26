@@ -24,11 +24,16 @@ Two pages:
 2. Everything after `#` stays in the phone's browser: neither GitHub Pages nor the relay ever sees the key.
    The page removes it from the address bar as soon as it has read it.
 3. The phone encrypts `{server, username, password, ts}` with **AES-256-GCM** (WebCrypto, the topic as
-   associated data) and posts the ciphertext to `https://ntfy.sh/<topic>`.
+   associated data) and sends the ciphertext to the Cloud Function `pairSend` (`POST
+   https://europe-west1-coolplayer-4aad3.cloudfunctions.net/pairSend`, `{"data":{"topic","message"}}`), which
+   publishes it to `https://ntfy.sh/<topic>`. ntfy.sh refuses messages published from web pages, so the page
+   never posts to it itself. If the relay is busy, the page sends the same message again after 5, 10 and 15 s.
 4. The TV polls the topic, decrypts, checks the message is recent (< 10 min), logs in, and replies
-   with an encrypted `ack`. The page shows "Done" when it receives it.
+   with an encrypted `ack`. The page reads the topic on ntfy.sh, after 5 s then about every 10 s, and shows
+   "Done" when it receives it.
 
-The relay ([ntfy.sh](https://ntfy.sh)) only ever stores unreadable data, for up to 12 hours.
+`pairSend` and the relay ([ntfy.sh](https://ntfy.sh)) only ever see unreadable data; the relay keeps it for up
+to 12 hours.
 
 ## Message format
 

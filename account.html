@@ -119,13 +119,22 @@
 
   async function sendToTv(user, subscribed) {
     show('info', t('sending'));
-    const ack = await ch.send({ type: 'account', refreshToken: user.refreshToken, uid: user.uid, email: user.email || '' });
+    let ack;
+    try {
+      ack = await ch.send({ type: 'account', refreshToken: user.refreshToken, uid: user.uid, email: user.email || '' },
+        status => show('info', t(status === 'sent' ? 'sending' : status)));
+    } catch (e) { failed(e.reason || 'relayErr'); return false; }
     if (ack && ack.ok) {
       show('ok', t(subscribed ? 'done' : 'doneNoSub').replace('{email}', user.email || ''));
       goBtn.style.display = 'none'; planEl.classList.remove('show');
-    } else if (ack) show('err', t('rejected'));
-    else show('err', t('noAck'));
+    } else failed(ack ? 'rejected' : 'noAck');
     return !!(ack && ack.ok);
+  }
+
+  function failed(key) {
+    show('err', t(key));
+    planEl.classList.remove('show');
+    goBtn.style.display = ''; goBtn.disabled = false;
   }
 
   function showManage(user) {
@@ -149,7 +158,7 @@
         show('info', t('confirming'));
         for (let i = 0; i < 30 && !(ent && ent.active); i++) { await new Promise(r => setTimeout(r, 2000)); ent = await entitlement(user); }
       }
-    } catch (e) { show('err', t('netErr')); return; }
+    } catch (e) { failed('netErr'); return; }
     if (ent && ent.active) {
       const sent = await sendToTv(user, true);
       if (wantsManage) { showManage(user); if (sent) show('ok', t('manageHint')); return; } // the portal needs the session
@@ -215,7 +224,7 @@
         return A.signInWithRedirect(auth, provider);
       }
       if (e && e.code === 'auth/popup-closed-by-user') { goBtn.disabled = false; return; }
-      show('err', t(e && e.channel ? 'netErr' : 'signInFailed') + (e && e.code ? ' (' + e.code + ')' : ''));
+      show('err', t('signInFailed') + (e && e.code ? ' (' + e.code + ')' : ''));
       goBtn.disabled = false;
     }
   });

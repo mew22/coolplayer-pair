@@ -1,6 +1,9 @@
 // Encrypted phone → TV channel used by account.html (same protocol as index.html, see README).
 const RELAY = 'https://ntfy.sh/';
+const SEND_URL = 'https://europe-west1-coolplayer-4aad3.cloudfunctions.net/pairSend';
 const ACK_TIMEOUT_MS = 90000;
+const FIRST_READ_MS = 5000, READ_MS = 10000;
+const RETRY_MS = [5000, 10000, 15000];
 
 const FR = {
   title: 'Connecter votre TV à votre compte',
@@ -14,8 +17,11 @@ const FR = {
   sending: 'Envoi à la TV…',
   done: 'C’est fait ! Votre TV est connectée à {email}. Vous pouvez fermer cette page.',
   rejected: 'La TV n’a pas pu se connecter à votre compte. Réessayez.',
-  noAck: 'Envoyé, mais la TV n’a pas confirmé. Vérifiez que le QR code est toujours affiché, puis réessayez.',
-  netErr: 'Impossible de joindre le relais. Vérifiez la connexion du téléphone et réessayez.',
+  busyRetry: 'Le relais est occupé. Nouvel essai dans quelques secondes…',
+  busy: 'Le relais est occupé. Rien n’a été envoyé. Attendez une minute, puis réessayez.',
+  relayErr: 'Le relais n’a pas répondu correctement. Regardez la TV : si elle n’est pas connectée, réessayez.',
+  netErr: 'Connexion impossible. Vérifiez la connexion du téléphone et réessayez.',
+  noAck: 'Envoyé. Regardez la TV : si elle est connectée, c’est terminé. Sinon, vérifiez que le QR code est toujours affiché, puis réessayez.',
   signInFailed: 'La connexion Google a échoué.',
   planTitle: 'Synchro multi-TV', perYear: '/ an', perMonth: '/ mois',
   yearly: 'Annuel', monthly: 'Mensuel', saveYear: '58 % d’économie',
@@ -38,8 +44,11 @@ const EN = {
   sending: 'Sending to your TV…',
   done: 'Done! Your TV is signed in to {email}. You can close this page.',
   rejected: 'The TV could not sign in to your account. Please try again.',
-  noAck: 'Sent, but the TV did not confirm. Make sure the QR code is still on screen, then try again.',
-  netErr: 'Could not reach the relay. Check your phone’s connection and try again.',
+  busyRetry: 'The relay is busy. Trying again in a few seconds…',
+  busy: 'The relay is busy. Nothing was sent. Wait a minute, then try again.',
+  relayErr: 'The relay did not answer correctly. Look at the TV: if it is not connected, try again.',
+  netErr: 'Could not connect. Check your phone’s connection and try again.',
+  noAck: 'Sent. Look at the TV: if it is connected, you are done. If not, make sure the QR code is still on screen, then try again.',
   signInFailed: 'Google sign-in failed.',
   doneNoSub: 'Your TV is signed in to {email}, but sync needs a subscription.',
   confirming: 'Payment received, activating…',
@@ -72,6 +81,7 @@ function b64uEncode(bytes) {
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const failure = reason => Object.assign(new Error(reason), { reason });
 const STORE = 'cp-pair-' + location.pathname;
 
 /* Reads #v=1&t=<topic>&k=<key>[&a=android] (or what was saved before a redirect sign-in), then
@@ -105,9 +115,26 @@ export function channelFromHash(type) {
     const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12), additionalData: aad }, await keyP, buf.slice(12));
     return JSON.parse(new TextDecoder().decode(pt));
   }
+  async function publish(message, onStatus) {
+    for (let attempt = 0; ; attempt++) {
+      let r;
+      try {
+        r = await fetch(SEND_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: { topic, message } }) });
+      } catch (e) { throw failure('netErr'); }
+      const body = await r.json().catch(() => null);
+      if (r.ok && body && body.result && body.result.id) return body.result.id;
+      if (!(body && body.error && body.error.status === 'RESOURCE_EXHAUSTED')) throw failure('relayErr');
+      if (attempt === RETRY_MS.length) throw failure('busy');
+      onStatus('busyRetry');
+      await sleep(RETRY_MS[attempt]);
+    }
+  }
   async function waitForAck(sinceId) {
     const deadline = Date.now() + ACK_TIMEOUT_MS;
-    while (Date.now() < deadline) {
+    for (let delay = FIRST_READ_MS, last = false; !last; delay = READ_MS * (0.8 + Math.random() * 0.4)) {
+      const left = deadline - Date.now();
+      last = delay >= left;
+      await sleep(Math.max(0, Math.min(delay, left)));
       try {
         const r = await fetch(RELAY + topic + '/json?poll=1&since=' + encodeURIComponent(sinceId), { cache: 'no-store' });
         const lines = r.ok ? (await r.text()).split('\n').filter(Boolean) : [];
@@ -117,7 +144,6 @@ export function channelFromHash(type) {
           try { const m = await decrypt(ev.message); if (m && m.type === 'ack') return m; } catch (e) { /* not for us */ }
         }
       } catch (e) { /* retry */ }
-      await sleep(2000);
     }
     return null;
   }
@@ -126,15 +152,12 @@ export function channelFromHash(type) {
     ok: true,
     /* Which app showed the QR code: "android", or "" for the TV web apps. */
     app: params.a || '',
-    /* Sends {type, ...fields} and resolves with the TV's ack ({ok}) or null on timeout. */
-    async send(fields) {
-      let res;
-      try {
-        const r = await fetch(RELAY + topic, { method: 'POST', body: await encrypt(Object.assign({ v: 1, ts: Date.now() }, fields, { type })) });
-        if (!r.ok) throw new Error('relay ' + r.status);
-        res = await r.json();
-      } catch (e) { e.channel = true; throw e; }
-      return waitForAck(res.id);
+    /* Sends {type, ...fields} and resolves with the TV's ack ({ok}) or null on timeout. A failed send
+       rejects with reason busy, relayErr or netErr. onStatus gets busyRetry, then sent. */
+    async send(fields, onStatus) {
+      const id = await publish(await encrypt(Object.assign({ v: 1, ts: Date.now() }, fields, { type })), onStatus);
+      onStatus('sent');
+      return waitForAck(id);
     },
     /* Keeps the channel across a redirect sign-in (same tab, sessionStorage only). */
     saveForRedirect() {
