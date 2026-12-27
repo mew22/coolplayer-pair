@@ -63,7 +63,9 @@
 
   var RELAY = 'https://ntfy.sh/';
   var SEND_URL = 'https://europe-west1-coolplayer-4aad3.cloudfunctions.net/pairSend';
+  var MAILBOX_URL = 'https://firestore.googleapis.com/v1/projects/coolplayer-4aad3/databases/(default)/documents/pairings/';
   var ACK_TIMEOUT_MS = 60000;
+  var MAILBOX_EVERY_MS = 3000, MAILBOX_MIN_MS = 5000;
   var FIRST_READ_MS = 5000, READ_MS = 10000;
   var RETRY_MS = [5000, 10000, 15000];
 
@@ -86,7 +88,8 @@
     relayErr: 'Le relais n’a pas répondu correctement. Regardez la TV : si elle n’est pas connectée, réessayez.',
     netErr: 'Connexion impossible. Vérifiez la connexion du téléphone et réessayez.',
     noAck: 'Envoyé. Regardez la TV : si elle est connectée, c’est terminé. Sinon, vérifiez que le QR code est toujours affiché, puis réessayez.',
-    rejected: 'La TV n’a pas pu se connecter avec ces informations. Vérifiez-les et renvoyez.'
+    rejected: 'La TV n’a pas pu se connecter avec ces informations. Vérifiez-les et renvoyez.',
+    oldApp: 'Cette version de CoolPlayer sur votre TV ne permet plus la configuration par téléphone. Mettez l\'application à jour, ou saisissez vos informations avec la télécommande.'
   };
   var EN = {
     show: 'Show', hide: 'Hide',
@@ -101,7 +104,8 @@
     relayErr: 'The relay did not answer correctly. Look at the TV: if it is not connected, try again.',
     netErr: 'Could not connect. Check your phone’s connection and try again.',
     noAck: 'Sent. Look at the TV: if it is connected, you are done. If not, make sure the QR code is still on screen, then try again.',
-    rejected: 'The TV could not log in with these details. Check them and send again.'
+    rejected: 'The TV could not log in with these details. Check them and send again.',
+    oldApp: 'This version of CoolPlayer on your TV no longer supports setup by phone. Update the app, or type your details with the remote.'
   };
   var isFr = /^fr\b/i.test(navigator.language || '');
   function t(k) { return (isFr && FR[k]) || EN[k] || k; }
@@ -144,7 +148,8 @@
 
   var topic = params.t, keyBytes = null;
   try { keyBytes = params.k ? b64uDecode(params.k) : null; } catch (e) {}
-  var linkOk = params.v === '1' && /^[A-Za-z0-9_-]{16,64}$/.test(topic || '') && keyBytes && keyBytes.length === 32;
+  var mailbox = params.r === 'cp', unconfirmed = null;
+  var linkOk = params.v === '1' && (params.r === undefined || mailbox) && /^[A-Za-z0-9_-]{16,64}$/.test(topic || '') && keyBytes && keyBytes.length === 32;
   var cryptoOk = !!(window.crypto && crypto.subtle && window.TextEncoder);
 
   if (!linkOk) { show('err', t('badLink')); sendBtn.disabled = true; return; }
@@ -181,17 +186,47 @@
 
   function failure(reason) { var e = new Error(reason); e.reason = reason; return e; }
 
+  function ackFrom(message) {
+    return decrypt(message).then(function (m) { return m && m.type === 'ack' ? m : null; });
+  }
+
+  function readMailbox(timeoutMs) {
+    var abort = new AbortController();
+    var timer = setTimeout(function () { abort.abort(); }, timeoutMs);
+    function done(ack) { clearTimeout(timer); return ack; }
+    return fetch(MAILBOX_URL + topic + '/messages/tv', { cache: 'no-store', signal: abort.signal })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (doc) { return doc ? ackFrom(doc.fields.message.stringValue) : null; })
+      .then(done, function () { return done(null); });
+  }
+
   function publish(message, attempt) {
-    return fetch(SEND_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: { topic: topic, message: message } }) })
-      .then(function (r) {
-        return r.json().catch(function () { return null; }).then(function (body) {
-          if (r.ok && body && body.result && body.result.id) return body.result.id;
-          if (!(body && body.error && body.error.status === 'RESOURCE_EXHAUSTED')) throw failure('relayErr');
-          if (attempt === RETRY_MS.length) throw failure('busy');
-          show('info', t('busyRetry'));
-          return sleep(RETRY_MS[attempt]).then(function () { return publish(message, attempt + 1); });
-        });
-      }, function () { throw failure('netErr'); });
+    var data = mailbox ? { topic: topic, message: message, from: 'phone', relay: 'cp' } : { topic: topic, message: message };
+    var earlier = attempt && mailbox ? readMailbox(READ_MS) : Promise.resolve(null);
+    return earlier.then(function (ack) {
+      if (ack) return { ack: ack };
+      return fetch(SEND_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: data }) })
+        .then(function (r) {
+          return r.json().catch(function () { return null; }).then(function (body) {
+            if (r.ok && body && body.result && body.result.id) return { id: body.result.id };
+            if (!mailbox) throw failure('oldApp');
+            if (!(body && body.error && body.error.status === 'RESOURCE_EXHAUSTED')) throw failure('relayErr');
+            if (attempt === RETRY_MS.length) throw failure('busy');
+            show('info', t('busyRetry'));
+            return sleep(RETRY_MS[attempt]).then(function () { return publish(message, attempt + 1); });
+          });
+        }, function () { throw failure('netErr'); });
+    });
+  }
+
+  function waitForMailbox() {
+    var deadline = Date.now() + ACK_TIMEOUT_MS;
+    function poll() {
+      return sleep(Math.min(MAILBOX_EVERY_MS, deadline - Date.now()))
+        .then(function () { return readMailbox(Math.min(READ_MS, Math.max(MAILBOX_MIN_MS, deadline - Date.now()))); })
+        .then(function (ack) { return ack || Date.now() >= deadline ? ack : poll(); });
+    }
+    return poll();
   }
 
   function waitForAck(sinceId) {
@@ -206,7 +241,7 @@
               if (found) return found;
               var ev; try { ev = JSON.parse(line); } catch (e) { return null; }
               if (ev.event !== 'message' || !ev.message) return null;
-              return decrypt(ev.message).then(function (m) { return m && m.type === 'ack' ? m : null; }, function () { return null; });
+              return ackFrom(ev.message).catch(function () { return null; });
             });
           });
           return chain;
@@ -230,12 +265,25 @@
     if (!server) { show('err', t('badServer')); return; }
 
     sendBtn.disabled = true; show('info', t('sending'));
-    encrypt({ v: 1, type: 'creds', server: server, username: username, password: password, ts: Date.now() })
-      .then(function (payload) { return publish(payload, 0); })
-      .then(function (id) {
-        show('info', t('waiting'));
-        return waitForAck(id);
-      })
+    var fields = { type: 'creds', server: server, username: username, password: password };
+    var content = JSON.stringify(fields);
+
+    function sendNow() {
+      return encrypt(Object.assign({ v: 1, ts: Date.now() }, fields))
+        .then(function (payload) { return publish(payload, 0); })
+        .then(function (sent) {
+          unconfirmed = null;
+          if (sent.ack) return sent.ack;
+          show('info', t('waiting'));
+          return mailbox ? waitForMailbox() : waitForAck(sent.id);
+        }, function (e) {
+          if (mailbox && (e.reason === 'netErr' || e.reason === 'relayErr')) unconfirmed = content;
+          throw e;
+        });
+    }
+
+    (unconfirmed === content ? readMailbox(READ_MS) : Promise.resolve(null))
+      .then(function (earlier) { return earlier && earlier.ok ? earlier : sendNow(); })
       .then(function (ack) {
         if (ack && ack.ok) { show('ok', t('done')); $('f').style.display = 'none'; }
         else if (ack) { show('err', t('rejected')); sendBtn.disabled = false; }
