@@ -28,7 +28,7 @@ Two pages:
    https://europe-west1-coolplayer-4aad3.cloudfunctions.net/pairSend`,
    `{"data":{"topic","message","from":"phone","relay":"cp"}}`), which stores it in Cloud Firestore. If the
    function is busy, the page sends the same message again after 5, 10 and 15 s, after checking that the TV has
-   not already answered.
+   not already said yes. A send with no answer after 20 s is a network error.
 4. The TV reads the message, decrypts, checks it is recent (< 10 min), logs in, and replies with an encrypted
    `ack` through `pairSend`. The page reads it every 3 s, for 60 s (playlist) or 90 s (account), with a plain
    `GET` on `.../documents/pairings/<topic>/messages/tv` (`fields.message.stringValue`, 404 = nothing yet).
