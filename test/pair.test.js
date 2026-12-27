@@ -86,6 +86,9 @@ function world() {
       const data = JSON.parse(request.body).data;
       const how = w.sends.shift() || 'ok';
       if (how === 'offline') throw new TypeError('Failed to fetch');
+      if (how === 'hang') return hang(options.signal);
+      if (how === 'stored-hang') { deliver(data); return hang(options.signal); }
+      if (how === 'hang-body') { deliver(data); return { ok: true, status: 200, json: () => hang(options.signal) }; }
       if (how === 'busy') return json(429, { error: { status: 'RESOURCE_EXHAUSTED' } });
       if (how === 'unavailable') return json(503, { error: { status: 'UNAVAILABLE' } });
       if (how === 'stored-busy') { deliver(data); return json(429, { error: { status: 'RESOURCE_EXHAUSTED' } }); }
@@ -207,6 +210,7 @@ async function accountPage(w, { user = { uid: 'u1', email: 'ann@example.com', re
     .replace(/\bimport\(SDK/g, '__import(SDK');
   b.done = vm.runInContext('(async () => {' + script + '\n})()', b.context).catch(e => { b.error = e; });
   await w.settle();
+  b.user = user;
   b.button = b.elements.go;
   b.submit = async () => { b.elements.go.fire('click'); await w.settle(); };
   return b;
@@ -246,6 +250,10 @@ const TEXT = {
     netErr: 'Connexion impossible. Vérifiez la connexion du téléphone et réessayez.'
   }
 };
+
+function signInAgain(b) {
+  if (b.user) b.user.refreshToken = 's'.repeat(40);
+}
 
 const PAGES = [
   { name: 'form', load: formPage, wait: 60000, type: 'creds' },
@@ -399,6 +407,66 @@ for (const page of PAGES) {
       assert.deepEqual(urls.slice(0, 3), [SEND_URL, MAILBOX + TOPIC + '/messages/tv', SEND_URL]);
     });
 
+    test(label + 'refused, then a corrected send that is busy once is still delivered', async () => {
+      const w = world();
+      w.answer(false, true);
+      const b = await load(w);
+      await b.submit();
+      await w.advance(6000);
+      assert.equal(b.msg(), text[page.name].rejected);
+      w.sends = ['busy'];
+      await b.submit();
+      await w.advance(12000);
+      assert.equal(b.msg(), text[page.name].done);
+      const messages = w.sendBodies().map(d => d.message);
+      assert.equal(messages.length, 3);
+      assert.equal(messages[1], messages[2]);
+      assert.equal(w.stored.at(-1), messages[2]);
+    });
+
+    test(label + 'after noAck, a yes that arrived late is shown without sending over it', async () => {
+      const w = world();
+      const b = await load(w);
+      await b.submit();
+      await w.advance(page.wait);
+      assert.equal(b.msg(), text.noAck);
+      w.box.tv = await seal({ v: 1, type: 'ack', ok: true, ts: w.now });
+      signInAgain(b);
+      await b.submit();
+      await w.advance(3000);
+      assert.equal(b.msg(), text[page.name].done);
+      assert.equal(w.sendBodies().length, 1);
+    });
+
+    for (const how of ['hang', 'hang-body']) {
+      test(label + 'a send that never answers (' + how + ') ends on netErr after 20 s', async () => {
+        const w = world();
+        w.sends = [how];
+        const b = await load(w);
+        await b.submit();
+        await w.advance(19999);
+        assert.equal(b.button.disabled, true);
+        await w.advance(1);
+        assert.equal(b.msg(), text.netErr);
+        assert.equal(b.button.disabled, false);
+      });
+    }
+
+    test(label + 'after a send that timed out but arrived, the waiting yes is read first', async () => {
+      const w = world();
+      w.sends = ['stored-hang'];
+      w.answer(true);
+      const b = await load(w);
+      await b.submit();
+      await w.advance(20000);
+      assert.equal(b.msg(), text.netErr);
+      signInAgain(b);
+      await b.submit();
+      await w.advance(3000);
+      assert.equal(b.msg(), text[page.name].done);
+      assert.equal(w.sendBodies().length, 1);
+    });
+
     test(label + 'after a lost answer, a yes already waiting is shown without sending over it', async () => {
       const w = world();
       w.sends = ['stored-lost'];
@@ -407,6 +475,7 @@ for (const page of PAGES) {
       await b.submit();
       assert.equal(b.msg(), text.netErr);
       await w.advance(3000);
+      signInAgain(b);
       await b.submit();
       await w.advance(3000);
       assert.equal(b.msg(), text[page.name].done);
@@ -463,6 +532,18 @@ for (const page of PAGES) {
     }
   }
 }
+
+test('account: after a lost answer, another account is sent', async () => {
+  const w = world();
+  w.sends = ['stored-lost'];
+  w.answer(true);
+  const b = await accountPage(w);
+  await b.submit();
+  await w.advance(3000);
+  b.user.uid = 'u2';
+  await b.submit();
+  assert.equal(w.sendBodies().length, 2);
+});
 
 for (const [hash, relay] of [[HASH + '&r=cp', 'cp'], [HASH, undefined]]) {
   test('account: the return from Stripe keeps r=' + relay, async () => {

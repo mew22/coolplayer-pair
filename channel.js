@@ -4,7 +4,7 @@ const SEND_URL = 'https://europe-west1-coolplayer-4aad3.cloudfunctions.net/pairS
 const MAILBOX_URL = 'https://firestore.googleapis.com/v1/projects/coolplayer-4aad3/databases/(default)/documents/pairings/';
 const ACK_TIMEOUT_MS = 90000;
 const MAILBOX_EVERY_MS = 3000, MAILBOX_MIN_MS = 5000;
-const FIRST_READ_MS = 5000, READ_MS = 10000;
+const FIRST_READ_MS = 5000, READ_MS = 10000, SEND_MS = 20000;
 const RETRY_MS = [5000, 10000, 15000];
 
 const FR = {
@@ -132,18 +132,24 @@ export function channelFromHash(type) {
       return r.ok ? await ackFrom((await r.json()).fields.message.stringValue) : null;
     } catch (e) { return null; } finally { clearTimeout(timer); }
   }
+  async function post(data) {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), SEND_MS);
+    try {
+      const r = await fetch(SEND_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data }), signal: abort.signal });
+      const body = await r.json().catch(() => null);
+      if (abort.signal.aborted) throw failure('netErr');
+      return { r, body };
+    } catch (e) { throw failure('netErr'); } finally { clearTimeout(timer); }
+  }
   async function publish(message, onStatus) {
     const data = mailbox ? { topic, message, from: 'phone', relay: 'cp' } : { topic, message };
     for (let attempt = 0; ; attempt++) {
       if (attempt && mailbox) {
         const ack = await readMailbox(READ_MS);
-        if (ack) return { ack };
+        if (ack && ack.ok) return { ack };
       }
-      let r;
-      try {
-        r = await fetch(SEND_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data }) });
-      } catch (e) { throw failure('netErr'); }
-      const body = await r.json().catch(() => null);
+      const { r, body } = await post(data);
       if (r.ok && body && body.result && body.result.id) return { id: body.result.id };
       if (!mailbox) throw failure('oldApp');
       if (!(body && body.error && body.error.status === 'RESOURCE_EXHAUSTED')) throw failure('relayErr');
@@ -188,7 +194,7 @@ export function channelFromHash(type) {
     /* Sends {type, ...fields} and resolves with the TV's ack ({ok}) or null on timeout. A failed send
        rejects with reason busy, relayErr, netErr or oldApp. onStatus gets busyRetry, then sent. */
     async send(fields, onStatus) {
-      const content = JSON.stringify(Object.assign({}, fields, { type }));
+      const content = JSON.stringify(type === 'account' ? [type, fields.uid] : [type, fields]);
       if (unconfirmed === content) {
         const earlier = await readMailbox(READ_MS);
         if (earlier && earlier.ok) return earlier;
@@ -203,7 +209,10 @@ export function channelFromHash(type) {
       unconfirmed = null;
       if (sent.ack) return sent.ack;
       onStatus('sent');
-      return mailbox ? waitForMailbox() : waitForAck(sent.id);
+      if (!mailbox) return waitForAck(sent.id);
+      const ack = await waitForMailbox();
+      if (!ack) unconfirmed = content;
+      return ack;
     },
     /* Keeps the channel across a redirect sign-in (same tab, sessionStorage only). */
     saveForRedirect() {

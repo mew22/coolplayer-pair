@@ -66,7 +66,7 @@
   var MAILBOX_URL = 'https://firestore.googleapis.com/v1/projects/coolplayer-4aad3/databases/(default)/documents/pairings/';
   var ACK_TIMEOUT_MS = 60000;
   var MAILBOX_EVERY_MS = 3000, MAILBOX_MIN_MS = 5000;
-  var FIRST_READ_MS = 5000, READ_MS = 10000;
+  var FIRST_READ_MS = 5000, READ_MS = 10000, SEND_MS = 20000;
   var RETRY_MS = [5000, 10000, 15000];
 
   // ---- i18n (en / fr) ----
@@ -200,22 +200,34 @@
       .then(done, function () { return done(null); });
   }
 
+  function post(data) {
+    var abort = new AbortController();
+    var timer = setTimeout(function () { abort.abort(); }, SEND_MS);
+    return fetch(SEND_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: data }), signal: abort.signal })
+      .then(function (r) {
+        return r.json().catch(function () { return null; }).then(function (body) {
+          if (abort.signal.aborted) throw failure('netErr');
+          clearTimeout(timer);
+          return { r: r, body: body };
+        });
+      })
+      .catch(function () { clearTimeout(timer); throw failure('netErr'); });
+  }
+
   function publish(message, attempt) {
     var data = mailbox ? { topic: topic, message: message, from: 'phone', relay: 'cp' } : { topic: topic, message: message };
     var earlier = attempt && mailbox ? readMailbox(READ_MS) : Promise.resolve(null);
     return earlier.then(function (ack) {
-      if (ack) return { ack: ack };
-      return fetch(SEND_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: data }) })
-        .then(function (r) {
-          return r.json().catch(function () { return null; }).then(function (body) {
-            if (r.ok && body && body.result && body.result.id) return { id: body.result.id };
-            if (!mailbox) throw failure('oldApp');
-            if (!(body && body.error && body.error.status === 'RESOURCE_EXHAUSTED')) throw failure('relayErr');
-            if (attempt === RETRY_MS.length) throw failure('busy');
-            show('info', t('busyRetry'));
-            return sleep(RETRY_MS[attempt]).then(function () { return publish(message, attempt + 1); });
-          });
-        }, function () { throw failure('netErr'); });
+      if (ack && ack.ok) return { ack: ack };
+      return post(data).then(function (answer) {
+        var r = answer.r, body = answer.body;
+        if (r.ok && body && body.result && body.result.id) return { id: body.result.id };
+        if (!mailbox) throw failure('oldApp');
+        if (!(body && body.error && body.error.status === 'RESOURCE_EXHAUSTED')) throw failure('relayErr');
+        if (attempt === RETRY_MS.length) throw failure('busy');
+        show('info', t('busyRetry'));
+        return sleep(RETRY_MS[attempt]).then(function () { return publish(message, attempt + 1); });
+      });
     });
   }
 
@@ -275,7 +287,11 @@
           unconfirmed = null;
           if (sent.ack) return sent.ack;
           show('info', t('waiting'));
-          return mailbox ? waitForMailbox() : waitForAck(sent.id);
+          if (!mailbox) return waitForAck(sent.id);
+          return waitForMailbox().then(function (ack) {
+            if (!ack) unconfirmed = content;
+            return ack;
+          });
         }, function (e) {
           if (mailbox && (e.reason === 'netErr' || e.reason === 'relayErr')) unconfirmed = content;
           throw e;
