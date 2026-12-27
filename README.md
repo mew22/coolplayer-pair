@@ -20,20 +20,28 @@ Two pages:
 ## How it works
 
 1. The TV creates a random **topic** and a random **256-bit key**, then shows a QR code:
-   `https://mew22.github.io/coolplayer-pair/#v=1&t=<topic>&k=<key>`
-2. Everything after `#` stays in the phone's browser: neither GitHub Pages nor the relay ever sees the key.
+   `https://mew22.github.io/coolplayer-pair/#v=1&t=<topic>&k=<key>&r=cp` (`account.html` for the account)
+2. Everything after `#` stays in the phone's browser: neither GitHub Pages nor our service ever sees the key.
    The page removes it from the address bar as soon as it has read it.
 3. The phone encrypts `{server, username, password, ts}` with **AES-256-GCM** (WebCrypto, the topic as
    associated data) and sends the ciphertext to the Cloud Function `pairSend` (`POST
-   https://europe-west1-coolplayer-4aad3.cloudfunctions.net/pairSend`, `{"data":{"topic","message"}}`), which
-   publishes it to `https://ntfy.sh/<topic>`. ntfy.sh refuses messages published from web pages, so the page
-   never posts to it itself. If the relay is busy, the page sends the same message again after 5, 10 and 15 s.
-4. The TV polls the topic, decrypts, checks the message is recent (< 10 min), logs in, and replies
-   with an encrypted `ack`. The page reads the topic on ntfy.sh, after 5 s then about every 10 s, and shows
-   "Done" when it receives it.
+   https://europe-west1-coolplayer-4aad3.cloudfunctions.net/pairSend`,
+   `{"data":{"topic","message","from":"phone","relay":"cp"}}`), which stores it in Cloud Firestore. If the
+   function is busy, the page sends the same message again after 5, 10 and 15 s, after checking that the TV has
+   not already answered.
+4. The TV reads the message, decrypts, checks it is recent (< 10 min), logs in, and replies with an encrypted
+   `ack` through `pairSend`. The page reads it every 3 s, for 60 s (playlist) or 90 s (account), with a plain
+   `GET` on `.../documents/pairings/<topic>/messages/tv` (`fields.message.stringValue`, 404 = nothing yet).
 
-`pairSend` and the relay ([ntfy.sh](https://ntfy.sh)) only ever see unreadable data; the relay keeps it for up
-to 12 hours.
+Each write deletes the other side's document, and a document expires after 20 minutes. `pairSend` and Firestore
+only ever see unreadable data.
+
+### Older app versions
+
+Their QR code has no `r`. The page sends once, without `from` and `relay`: `pairSend` publishes to
+`https://ntfy.sh/<topic>` and the page reads the reply there, after 5 s then about every 10 s. ntfy.sh refuses
+messages published from web pages and may refuse the function too: the page then asks to update the app. Any
+other value of `r` is a bad link.
 
 ## Message format
 
@@ -48,3 +56,8 @@ All messages are `base64url(iv[12] || AES-GCM ciphertext+tag)`, with `additional
 ## Hosting
 
 No build step: GitHub Pages serves `index.html` from the root of the `main` branch.
+
+## Tests
+
+`node --test test/pair.test.js` (Node 22 or newer, no dependencies): both pages against a fake function, mailbox
+and relay, with a virtual clock.
