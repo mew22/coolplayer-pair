@@ -61,7 +61,7 @@ section h2 { font-size: 26px; margin: 0 0 18px; letter-spacing: -0.01em; }
 details { border-bottom: 1px solid var(--line); padding: 12px 0; }
 summary { cursor: pointer; font-weight: 600; }
 details p { color: var(--muted); margin: 8px 0 0; }
-article.legal { padding: 40px 0 24px; max-width: 760px; }
+article.legal { padding: 40px 0 24px; max-width: 760px; overflow-wrap: break-word; }
 article.legal h1 { font-size: 32px; margin: 0 0 6px; }
 article.legal h2 { font-size: 20px; margin: 28px 0 8px; }
 article.legal p, article.legal li { color: var(--text); }
