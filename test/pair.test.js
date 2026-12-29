@@ -30,12 +30,12 @@ async function open(message) {
 }
 
 function world() {
-  const w = { now: 1000000, timers: [], seq: 0, crypto: 0, requests: [], box: {}, ntfy: [], sends: [], reads: [], tv: null, stored: [] };
+  const w = { now: 1000000, timers: [], seq: 0, pending: 0, requests: [], box: {}, ntfy: [], sends: [], reads: [], tv: null, stored: [] };
 
   w.setTimeout = (fn, ms) => { const id = ++w.seq; w.timers.push({ id, at: w.now + (ms || 0), fn }); return id; };
   w.clearTimeout = id => { w.timers = w.timers.filter(timer => timer.id !== id); };
 
-  const tracked = fn => (...args) => { w.crypto++; return fn(...args).finally(() => { w.crypto--; }); };
+  const tracked = fn => (...args) => { w.pending++; return fn(...args).finally(() => { w.pending--; }); };
   w.cryptoStub = {
     getRandomValues: a => webcrypto.getRandomValues(a),
     subtle: {
@@ -48,7 +48,7 @@ function world() {
   w.settle = async () => {
     for (let quiet = 0; quiet < 5;) {
       await new Promise(setImmediate);
-      quiet = w.crypto ? 0 : quiet + 1;
+      quiet = w.pending ? 0 : quiet + 1;
     }
   };
   w.advance = async ms => {
@@ -70,13 +70,15 @@ function world() {
     if (signal) signal.addEventListener('abort', () => reject(new Error('aborted')));
   });
 
+  const answered = tracked(async message => w.tv(message));
+
   function deliver(data) {
     if (data.relay === 'cp') {
       w.box[data.from] = data.message;
       delete w.box[data.from === 'phone' ? 'tv' : 'phone'];
     } else w.ntfy.push(data.message);
     w.stored.push(data.message);
-    if (w.tv) w.setTimeout(() => w.tv(data.message), 1000);
+    if (w.tv) w.setTimeout(() => answered(data.message), 1000);
   }
 
   w.fetch = async (url, options = {}) => {
